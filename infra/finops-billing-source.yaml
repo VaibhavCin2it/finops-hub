@@ -70,15 +70,16 @@ Resources:
     Properties:
       Export:
         Name: finops-cur2
-        Description: FinOps Hub - monthly cost by account and service
+        Description: FinOps Hub - daily cost by account, service and charge type
         DataQuery:
           QueryStatement: >-
             SELECT line_item_usage_account_id, line_item_usage_account_name,
-            line_item_product_code, line_item_line_item_type, line_item_unblended_cost
+            line_item_product_code, line_item_line_item_type, line_item_usage_start_date,
+            line_item_unblended_cost
             FROM COST_AND_USAGE_REPORT
           TableConfigurations:
             COST_AND_USAGE_REPORT:
-              TIME_GRANULARITY: MONTHLY
+              TIME_GRANULARITY: DAILY
               INCLUDE_RESOURCES: "FALSE"
               INCLUDE_SPLIT_COST_ALLOCATION_DATA: "FALSE"
               INCLUDE_MANUAL_DISCOUNT_COMPATIBILITY: "FALSE"
@@ -149,6 +150,7 @@ Resources:
             - { Name: line_item_usage_account_name, Type: string }
             - { Name: line_item_product_code, Type: string }
             - { Name: line_item_line_item_type, Type: string }
+            - { Name: line_item_usage_start_date, Type: timestamp }
             - { Name: line_item_unblended_cost, Type: double }
 
   WorkGroup:
