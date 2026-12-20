@@ -1,0 +1,260 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  FinOps Hub billing source. Deploy ONCE per payer account (the AWS Organization management
+  account, or each standalone account) in region us-east-1. Creates a CUR 2.0 data export to S3,
+  an Athena table over it, a cost-capped Athena workgroup, and a read-only role for the hub.
+  In the account that hosts the Amplify app it also creates FinOpsHubComputeRole, the role
+  you give to the Amplify environment.
+
+Parameters:
+  HubAccountId:
+    Type: String
+    AllowedPattern: "^\\d{12}$"
+    Description: 12-digit ID of the AWS account that hosts the FinOps Hub Amplify app (this account, if you use one account)
+
+Conditions:
+  IsHubAccount: !Equals [!Ref HubAccountId, !Ref "AWS::AccountId"]
+
+Rules:
+  MustBeUsEast1:
+    Assertions:
+      - Assert: !Equals [!Ref "AWS::Region", us-east-1]
+        AssertDescription: Deploy this stack in us-east-1 (AWS Data Exports runs there).
+
+Resources:
+  # ---------- CUR 2.0 data (written daily by AWS Data Exports) ----------
+  CurBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  CurBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref CurBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnableAWSDataExportsToWriteToS3AndCheckPolicy
+            Effect: Allow
+            Principal:
+              Service:
+                - billingreports.amazonaws.com
+                - bcm-data-exports.amazonaws.com
+            Action:
+              - s3:PutObject
+              - s3:GetBucketPolicy
+            Resource:
+              - !Sub "arn:${AWS::Partition}:s3:::${CurBucket}"
+              - !Sub "arn:${AWS::Partition}:s3:::${CurBucket}/*"
+            Condition:
+              StringLike:
+                aws:SourceAccount: !Ref AWS::AccountId
+                aws:SourceArn:
+                  - !Sub "arn:${AWS::Partition}:cur:us-east-1:${AWS::AccountId}:definition/*"
+                  - !Sub "arn:${AWS::Partition}:bcm-data-exports:us-east-1:${AWS::AccountId}:export/*"
+
+  CurExport:
+    Type: AWS::BCMDataExports::Export
+    DependsOn: CurBucketPolicy
+    Properties:
+      Export:
+        Name: finops-cur2
+        Description: FinOps Hub - monthly cost by account and service
+        DataQuery:
+          QueryStatement: >-
+            SELECT line_item_usage_account_id, line_item_usage_account_name,
+            line_item_product_code, line_item_line_item_type, line_item_unblended_cost
+            FROM COST_AND_USAGE_REPORT
+          TableConfigurations:
+            COST_AND_USAGE_REPORT:
+              TIME_GRANULARITY: MONTHLY
+              INCLUDE_RESOURCES: "FALSE"
+              INCLUDE_SPLIT_COST_ALLOCATION_DATA: "FALSE"
+              INCLUDE_MANUAL_DISCOUNT_COMPATIBILITY: "FALSE"
+        DestinationConfigurations:
+          S3Destination:
+            S3Bucket: !Ref CurBucket
+            S3Prefix: cur2
+            S3Region: us-east-1
+            S3OutputConfigurations:
+              Compression: PARQUET
+              Format: PARQUET
+              OutputType: CUSTOM
+              Overwrite: OVERWRITE_REPORT
+        RefreshCadence:
+          Frequency: SYNCHRONOUS
+
+  # ---------- Athena ----------
+  ResultsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-query-results
+            Status: Enabled
+            ExpirationInDays: 7
+
+  CurDatabase:
+    Type: AWS::Glue::Database
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput:
+        Name: finops_cur
+        Description: FinOps Hub CUR 2.0 data
+
+  CurTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref CurDatabase
+      TableInput:
+        Name: cur2
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+          projection.enabled: "true"
+          projection.billing_period.type: date
+          projection.billing_period.format: yyyy-MM
+          projection.billing_period.range: "2020-01,NOW"
+          projection.billing_period.interval: "1"
+          projection.billing_period.interval.unit: MONTHS
+          storage.location.template: !Sub "s3://${CurBucket}/cur2/finops-cur2/data/BILLING_PERIOD=${!billing_period}/"
+        PartitionKeys:
+          - Name: billing_period
+            Type: string
+        StorageDescriptor:
+          Location: !Sub "s3://${CurBucket}/cur2/finops-cur2/data/"
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+          Columns:
+            - { Name: line_item_usage_account_id, Type: string }
+            - { Name: line_item_usage_account_name, Type: string }
+            - { Name: line_item_product_code, Type: string }
+            - { Name: line_item_line_item_type, Type: string }
+            - { Name: line_item_unblended_cost, Type: double }
+
+  WorkGroup:
+    Type: AWS::Athena::WorkGroup
+    Properties:
+      Name: finops
+      Description: FinOps Hub queries (capped at 1 GB scanned per query)
+      RecursiveDeleteOption: true
+      State: ENABLED
+      WorkGroupConfiguration:
+        EnforceWorkGroupConfiguration: true
+        PublishCloudWatchMetricsEnabled: false
+        BytesScannedCutoffPerQuery: 1073741824
+        ResultConfiguration:
+          OutputLocation: !Sub "s3://${ResultsBucket}/results/"
+
+  # ---------- Role the hub's Lambda assumes ----------
+  FinOpsAthenaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: FinOpsAthenaRole
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub "arn:${AWS::Partition}:iam::${HubAccountId}:root"
+            Action: sts:AssumeRole
+            Condition:
+              ArnEquals:
+                aws:PrincipalArn: !Sub "arn:${AWS::Partition}:iam::${HubAccountId}:role/FinOpsHubComputeRole"
+      Policies:
+        - PolicyName: FinOpsAthenaRead
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - athena:StartQueryExecution
+                  - athena:GetQueryExecution
+                  - athena:GetQueryResults
+                  - athena:StopQueryExecution
+                  - athena:GetWorkGroup
+                Resource: !Sub "arn:${AWS::Partition}:athena:${AWS::Region}:${AWS::AccountId}:workgroup/${WorkGroup}"
+              - Effect: Allow
+                Action:
+                  - glue:GetDatabase
+                  - glue:GetTable
+                  - glue:GetPartition
+                  - glue:GetPartitions
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:database/finops_cur"
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:table/finops_cur/cur2"
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:ListBucket
+                  - s3:GetBucketLocation
+                Resource:
+                  - !GetAtt CurBucket.Arn
+                  - !Sub "${CurBucket.Arn}/*"
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:ListBucket
+                  - s3:GetBucketLocation
+                  - s3:AbortMultipartUpload
+                  - s3:ListMultipartUploadParts
+                Resource:
+                  - !GetAtt ResultsBucket.Arn
+                  - !Sub "${ResultsBucket.Arn}/*"
+
+  # ---------- Role for the Amplify environment (hub account only) ----------
+  FinOpsHubComputeRole:
+    Type: AWS::IAM::Role
+    Condition: IsHubAccount
+    Properties:
+      RoleName: FinOpsHubComputeRole
+      Description: Execution role for the FinOps Hub Amplify environment
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: amplifygen3.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: AssumeFinOpsAthenaRole
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: sts:AssumeRole
+                Resource: !Sub "arn:${AWS::Partition}:iam::*:role/FinOpsAthenaRole"
+
+Outputs:
+  AmplifyEnvironmentRoleArn:
+    Condition: IsHubAccount
+    Description: Use this ARN in the 'aws amplifygen3 env edit --role-arn' command
+    Value: !GetAtt FinOpsHubComputeRole.Arn
+  RoleArn:
+    Value: !GetAtt FinOpsAthenaRole.Arn
+  CurBucketName:
+    Value: !Ref CurBucket
+  AthenaTable:
+    Value: finops_cur.cur2

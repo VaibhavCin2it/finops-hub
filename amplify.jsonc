@@ -1,0 +1,13 @@
+{
+  // AWS Amplify (new) build settings. Amplify reads this file on every deploy.
+  "name": "finops-hub",
+  "deploy": {
+    "install": "npm ci",
+    "build": "npx @aws-amplifygen3/adapter-nextjs",
+    "output_directory": ".amplify"
+  },
+  "env": {
+    "production": {},
+    "preview": {}
+  }
+}
