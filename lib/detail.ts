@@ -3,6 +3,7 @@ import { config } from "./config";
 import { billingSources, errText } from "./aws";
 import { query, monthBack, tagSql, lit, DETAIL_TABLE, SUMMARY_TABLE } from "./athena";
 import * as demo from "./demo-detail";
+import { findDimension, dimSql } from "./dimensions";
 
 /** Amortized ("effective") cost: Savings Plan / RI covered usage at its effective rate, unused commitment kept, negations dropped. */
 const EFFECTIVE = `CASE line_item_line_item_type
@@ -28,7 +29,7 @@ function isMissingTable(e: unknown) {
 }
 
 /** Runs the same detail query on every billing source and concatenates rows. */
-async function detailQuery(sql: string, force = false): Promise<{ rows: string[][]; status: DetailStatus }> {
+export async function detailQuery(sql: string, force = false): Promise<{ rows: string[][]; status: DetailStatus }> {
   let sources: { accountId: string }[];
   try {
     sources = await billingSources();
@@ -169,7 +170,10 @@ export type ExplorerRow = { period: string; key: string; cost: number };
 export async function explorer(q: ExplorerQuery, opts: { demo?: boolean } = {}): Promise<{ rows: ExplorerRow[]; status: DetailStatus; usedSummary: boolean }> {
   if (opts.demo) return { rows: demo.explorer(q), status: { available: true }, usedSummary: false };
   const tagOk = q.tag && /^[\w.:/+=@ -]{1,64}$/.test(q.tag);
-  const dim = q.dim === "tag" && tagOk ? { col: `coalesce(nullif(${tagSql(q.tag!)}, ''), '(untagged)')` } : DIMENSIONS[q.dim] ?? DIMENSIONS.service;
+  const rule = q.dim.startsWith("rule:") ? findDimension(q.dim.slice(5)) : undefined;
+  const dim = q.dim === "tag" && tagOk ? { col: `coalesce(nullif(${tagSql(q.tag!)}, ''), '(untagged)')` }
+    : rule ? { col: dimSql(rule), summary: dimSql(rule) }
+    : DIMENSIONS[q.dim] ?? DIMENSIONS.service;
   const period = q.gran === "day" ? "date_format(line_item_usage_start_date, '%Y-%m-%d')" : "billing_period";
   const where = [
     q.gran === "day" ? `billing_period >= '${monthBack(Math.ceil(q.range / 30) + 1)}' AND line_item_usage_start_date >= date_add('day', -${q.range}, current_date)` : `billing_period >= '${monthBack(q.range - 1)}'`,

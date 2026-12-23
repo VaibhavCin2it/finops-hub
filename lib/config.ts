@@ -1,4 +1,5 @@
 import raw from "../finops.config.json";
+import type { Dimension } from "./dimensions";
 
 export type BillingSource = { accountId: string; name?: string };
 export type AccountSettings = { name?: string; owner?: string; email?: string; group?: string; monthlyBudget?: number; hidden?: boolean; github?: string[] };
@@ -58,5 +59,13 @@ export const config = {
     commitmentCoverageMax: 0.85, commitmentUtilisation: 0.95, effectiveSavingsRate: 0.15, wastePct: 0.1, openAnomalies: 0,
     ...get<Partial<KpiTargets>>("kpiTargets", {}),
   } as KpiTargets,
+  /** Rule-based dimensions (Customer, Business unit, …), used by Cost Explorer and Billing centres. */
+  dimensions: get<Dimension[]>("dimensions", []).filter((d) => d && d.name && Array.isArray(d.rules)),
+  /** Rebilling: which dimension makes the billing centres, and the markup (%) per centre. */
+  billing: {
+    dimension: "Customer", defaultMarkupPct: 0, includeTax: false, includeCredits: true,
+    ...get<{ dimension?: string; defaultMarkupPct?: number; includeTax?: boolean; includeCredits?: boolean }>("billing", {}),
+    markupPct: get<{ markupPct?: Record<string, number> }>("billing", {}).markupPct ?? {},
+  },
   actionsEnabledInConfig: get<{ enabled?: boolean }>("actions", {}).enabled === true,
 };

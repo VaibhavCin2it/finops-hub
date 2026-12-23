@@ -6,7 +6,8 @@ import { hubRecommendations, wasteScan } from "@/lib/optimize";
 import { awsBudgets } from "@/lib/governance";
 import { within, toSeries, lastDays } from "@/lib/within";
 import { ACTION_LABEL } from "@/lib/labels";
-import { StackedBars, CompositionBar, Sparkline } from "./components/charts";
+import { CompositionBar, Sparkline } from "./components/charts";
+import { TrendExplorer } from "./components/trend";
 import { Header, Tile, Card, Status, Notice, Errors, usd, pct, signedPct, changeClass, href, type PageProps, type Tone } from "./components/ui";
 
 export const dynamic = "force-dynamic";
@@ -29,8 +30,9 @@ export default async function Overview({ searchParams }: PageProps) {
   const firstDay = data.dailySvc.reduce((m, r) => (r.day < m ? r.day : m), "9999");
   const all90 = lastDays(90);
   const days = all90.filter((d) => d >= firstDay).length >= 14 ? all90.filter((d) => d >= firstDay) : all90.slice(-14);
+  const trendLabels = lastDays(95).filter((d) => d >= firstDay);
   const svcRows = data.dailySvc.map((r) => ({ period: r.day, key: r.service, cost: r.cost }));
-  const { series } = toSeries(svcRows, days, 6);
+  const { series } = toSeries(svcRows, trendLabels, 7);
   const last30 = data.daily.filter((d) => d.day >= all90[60]).reduce((t, d) => t + d.cost, 0);
   const prev30 = data.daily.filter((d) => d.day >= all90[30] && d.day < all90[60]).reduce((t, d) => t + d.cost, 0);
 
@@ -71,8 +73,8 @@ export default async function Overview({ searchParams }: PageProps) {
           <Tile label="Open anomalies" value={open.length} tone={open.length ? "bad" : "good"} sub="Last 7 days, by service" />
         </div>
 
-        <Card title={`Daily spend by service, last ${days.length} days`} hint="Hover a day for every service. Tax and credits excluded.">
-            <StackedBars labels={days} series={series} height={230} showTotals={false} />
+        <Card title="Daily spend" hint="Pick a range and view; click a service to hide it, double-click to see only that one. Hover a day for the breakdown. Tax and credits excluded.">
+          <TrendExplorer labels={trendLabels} series={series} defaultRange={Math.min(30, Math.max(14, days.length))} />
         </Card>
         <div className="grid2e">
           <Card title="Needs attention" hint="Anomalies, budgets forecast to overrun and the biggest savings.">

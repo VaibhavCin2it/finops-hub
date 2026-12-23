@@ -6,6 +6,7 @@ import { accountName } from "@/lib/costs";
 import { toSeries, lastDays } from "@/lib/within";
 import { StackedBars, Sparkline } from "../components/charts";
 import { Connection } from "../components/connection";
+import { TrendExplorer } from "../components/trend";
 import { Header, Tile, Card, Status, Notice, usd, signedPct, changeClass, href, type PageProps } from "../components/ui";
 
 export const dynamic = "force-dynamic";
@@ -91,11 +92,11 @@ export default async function Accounts({ searchParams }: PageProps) {
 }
 
 function AccountDetail({ r, reg, demo }: { r: RegistryRow; reg: Awaited<ReturnType<typeof accountRegistry>>; demo: boolean }) {
-  const days = lastDays(60);
+  const days = lastDays(95);
   const rows = reg.data.dailySvc.filter((d) => d.account === r.id).map((d) => ({ period: d.day, key: d.service, cost: d.cost }));
   const firstDay = rows.reduce((m, x) => (x.period < m ? x.period : m), "9999");
   const shown = days.filter((d) => d >= firstDay).length >= 14 ? days.filter((d) => d >= firstDay) : days.slice(-14);
-  const { series } = toSeries(rows, shown, 6);
+  const { series } = toSeries(rows, days.filter((d) => d >= firstDay), 7);
   const a = analyse(reg.data);
   const acct = a.accounts.find((x) => x.id === r.id);
   const anomalies = detectAnomalies(reg.data.dailySvc.filter((d) => d.account === r.id), () => r.name).filter((x) => x.open);
@@ -117,8 +118,8 @@ function AccountDetail({ r, reg, demo }: { r: RegistryRow; reg: Awaited<ReturnTy
           <Tile label="Budget" value={r.budget ? usd(r.budget) : "None"} sub={r.budget ? `${Math.round((r.forecast / r.budget) * 100)}% forecast` : "Set monthlyBudget in finops.config.json"} tone={r.budget && r.forecast > r.budget ? "bad" : undefined} />
           <Tile label="Open anomalies" value={anomalies.length} tone={anomalies.length ? "bad" : "good"} sub="Last 7 days" />
         </div>
-        <Card title={`Daily spend by service, last ${shown.length} days`} hint="Tax and credits excluded.">
-          {series.length ? <StackedBars labels={shown} series={series} height={230} showTotals={false} /> : <p className="muted">No daily cost data for this account yet.</p>}
+        <Card title="Daily spend" hint="Pick a range and view; click a service to hide it. Tax and credits excluded.">
+          {series.length ? <TrendExplorer labels={days.filter((d) => d >= firstDay)} series={series} defaultRange={Math.min(30, Math.max(14, shown.length))} /> : <p className="muted">No daily cost data for this account yet.</p>}
         </Card>
         <div className="grid2e">
           <Card title="Top services this month">

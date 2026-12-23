@@ -83,6 +83,126 @@
     "scanAllAccounts": true,
     "showEmails": "withPassword"
   },
+  "dimensions": [
+    {
+      "name": "Customer",
+      "default": "Unassigned",
+      "rules": [
+        {
+          "value": "In2IT (internal)",
+          "accounts": [
+            "120766981670",
+            "872515285921",
+            "438465151201"
+          ]
+        },
+        {
+          "value": "First Distribution",
+          "accounts": [
+            "897729111048"
+          ]
+        },
+        {
+          "value": "Bambolu",
+          "accounts": [
+            "189824501719",
+            "066284029864"
+          ]
+        },
+        {
+          "value": "Care Impact Group",
+          "accounts": [
+            "699475950186"
+          ]
+        },
+        {
+          "value": "EfiveNet",
+          "accounts": [
+            "493512622122",
+            "753450715407"
+          ]
+        },
+        {
+          "value": "IM Group",
+          "accounts": [
+            "950876750182"
+          ]
+        },
+        {
+          "value": "Cats4u",
+          "accounts": [
+            "796973508741"
+          ]
+        },
+        {
+          "value": "WCG",
+          "accounts": [
+            "854669817054"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Workload",
+      "default": "Applications",
+      "rules": [
+        {
+          "value": "AI & ML",
+          "services": [
+            "AmazonBedrock",
+            "AmazonSageMaker",
+            "AmazonQ",
+            "AmazonKendra",
+            "AmazonComprehend",
+            "AmazonRekognition",
+            "AmazonTextract",
+            "AmazonTranscribe",
+            "AmazonPolly",
+            "AmazonTranslate"
+          ]
+        },
+        {
+          "value": "Data & storage",
+          "services": [
+            "AmazonRDS",
+            "AmazonDynamoDB",
+            "AmazonS3",
+            "AmazonElastiCache",
+            "AmazonRedshift",
+            "AmazonOpenSearchService"
+          ]
+        },
+        {
+          "value": "Network",
+          "services": [
+            "AmazonVPC",
+            "AWSDataTransfer",
+            "AmazonCloudFront",
+            "AWSELB",
+            "AmazonRoute53"
+          ]
+        },
+        {
+          "value": "Compute",
+          "services": [
+            "AmazonEC2",
+            "AWSLambda",
+            "AmazonECS",
+            "AmazonEKS"
+          ]
+        }
+      ]
+    }
+  ],
+  "billing": {
+    "dimension": "Customer",
+    "defaultMarkupPct": 0,
+    "markupPct": {
+      "In2IT (internal)": 0
+    },
+    "includeTax": false,
+    "includeCredits": true
+  },
   "scanAccounts": [],
   "scanRegions": [],
   "allocation": {

@@ -32,8 +32,8 @@ export function Legend({ keys, values }: { keys: string[]; values?: number[] }) 
 }
 
 /** Stacked bars over time (months or days). series[i].values align with labels. */
-export function StackedBars({ labels, series, height = 260, labelEvery, showTotals = true, fmt = money, w = 1000 }: {
-  labels: string[]; series: { key: string; values: number[] }[]; height?: number; labelEvery?: number; showTotals?: boolean; fmt?: (n: number) => string; w?: number;
+export function StackedBars({ labels, series, height = 260, labelEvery, showTotals = true, fmt = money, w = 1000, legend = true }: {
+  labels: string[]; series: { key: string; values: number[] }[]; height?: number; labelEvery?: number; showTotals?: boolean; fmt?: (n: number) => string; w?: number; legend?: boolean;
 }) {
   if (!labels.length || !series.length) return <p className="muted">No data for this period yet.</p>;
   const W = w, H = height, L = 56, B = 26, T = showTotals ? 20 : 8;
@@ -82,7 +82,7 @@ export function StackedBars({ labels, series, height = 260, labelEvery, showTota
           );
         })}
       </svg>
-      <Legend keys={series.map((s) => s.key)} />
+      {legend && <Legend keys={series.map((s) => s.key)} />}
     </>
   );
 }

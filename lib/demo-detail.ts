@@ -1,3 +1,4 @@
+import { findDimension, compileDim } from "./dimensions";
 import { demoData, rng, DEMO_ACCOUNTS } from "./demo";
 import type { AllocRow, CommitRow, EksRow, ExplorerQuery, ExplorerRow } from "./detail";
 
@@ -78,8 +79,10 @@ export function explorer(q: ExplorerQuery): ExplorerRow[] {
     const list = (CC_BY_ACCOUNT[account] ?? [["", 1]]);
     return list[i % list.length][0] || "(untagged)";
   };
+  const rule = q.dim.startsWith("rule:") ? findDimension(q.dim.slice(5), true) : undefined;
+  const ruleOf = rule ? compileDim(rule) : null;
   const keyOf = (account: string, service: string, i: number, type = "Usage") =>
-    q.dim === "account" ? name(account) : q.dim === "region" ? REGIONS[i % 3] : q.dim === "charge_type" ? type
+    ruleOf ? ruleOf(account, service) : q.dim === "account" ? name(account) : q.dim === "region" ? REGIONS[i % 3] : q.dim === "charge_type" ? type
       : q.dim === "cost_centre" || q.dim === "tag" ? ccOf(account, i) : q.dim === "usage_type" ? `${service.replace("Amazon", "")}-Usage`
       : q.dim === "instance_type" ? (service === "AmazonEC2" ? ["m6i.large", "c6g.xlarge", "r6i.2xlarge"][i % 3] : "(not an instance)") : service;
   if (q.gran === "day") {

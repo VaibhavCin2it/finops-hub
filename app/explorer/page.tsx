@@ -1,4 +1,5 @@
 import { explorer, DIMENSIONS } from "@/lib/detail";
+import { dimensions } from "@/lib/dimensions";
 import { parseExplorer } from "@/lib/explorer-query";
 import { getCosts, accountName } from "@/lib/costs";
 import { toSeries, lastDays } from "@/lib/within";
@@ -39,6 +40,7 @@ export default async function Explorer({ searchParams }: PageProps) {
             <label>Group by
               <select name="dim" defaultValue={q.dim}>
                 {Object.entries(DIMENSIONS).map(([k, d]) => <option key={k} value={k}>{d.label}</option>)}
+                {dimensions(demo).map((d) => <option key={d.name} value={`rule:${d.name}`}>{d.name} (rule)</option>)}
                 <option value="tag">Tag…</option>
               </select>
             </label>
@@ -67,7 +69,7 @@ export default async function Explorer({ searchParams }: PageProps) {
           {!res.status.available && !res.usedSummary && <Notice tone="warn" title="This view needs the detailed bill export">{res.status.error}</Notice>}
         </Card>
 
-        <Card title={`${grand ? usd(grand) : "-"} · ${DIMENSIONS[q.dim]?.label ?? `Tag ${q.tag ?? ""}`} · ${q.gran === "day" ? `last ${q.range} days` : `last ${q.range} months`}`}
+        <Card title={`${grand ? usd(grand) : "-"} · ${DIMENSIONS[q.dim]?.label ?? (q.dim.startsWith("rule:") ? q.dim.slice(5) : `Tag ${q.tag ?? ""}`)} · ${q.gran === "day" ? `last ${q.range} days` : `last ${q.range} months`}`}
           hint={q.metric === "effective" ? "Amortized: Savings Plan and RI discounts spread onto the usage they cover." : "Unblended: as invoiced."}>
           <StackedBars labels={periods} series={series} height={280} showTotals={q.gran === "month"} />
         </Card>
@@ -75,7 +77,7 @@ export default async function Explorer({ searchParams }: PageProps) {
         <Card title="Breakdown">
           <div className="tablewrap"><table>
             <thead><tr>
-              <th>{DIMENSIONS[q.dim]?.label ?? q.tag}</th>
+              <th>{DIMENSIONS[q.dim]?.label ?? (q.dim.startsWith("rule:") ? q.dim.slice(5) : q.tag)}</th>
               {showCols && periods.map((p) => <th key={p} className="num">{p}</th>)}
               <th className="num">Total</th><th className="num">Share</th>{!showCols && <th>Trend</th>}
             </tr></thead>

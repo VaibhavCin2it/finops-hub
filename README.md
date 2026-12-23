@@ -49,6 +49,16 @@ Then, once each:
 - **Billing → Cost allocation tags**: activate `CostCentre` (and your other mandatory tags, plus `eks:cluster-name` if you run EKS).
 - Allocation, chargeback, commitments, Kubernetes, FOCUS and region / tag views fill in within 24 hours (the detailed export starts with the current month; ask AWS Support to backfill earlier months if you need them).
 
+## v5: top navigation, billing centres, AI costs
+
+- **Top navigation** with grouped menus (Inform, Optimize, Operate, Admin) and **Ctrl K search** across pages, accounts and actions.
+- **Interactive daily charts** (Overview, each account, AI costs): 14/30/60/90 days or this month; by service, total with 7-day average, or cumulative; click a legend entry to hide it, double-click to see only that one.
+- **Rule-based dimensions** (`dimensions` in `finops.config.json`): group accounts and services into business views such as Customer or Workload. Every dimension is also a "Group by" option in Cost Explorer.
+- **Billing centres** (`/billing-centres`): cost per customer or business unit per month, with markup for rebilling (`billing.markupPct`, never applied to tax) and invoice lines as CSV or Excel.
+- **AI & token costs** (`/ai-costs`): Bedrock and other AI services by day, account and model, input vs output vs cache cost (models need the detailed export).
+
+The starting Customer grouping of the 12 accounts is a guess from the account names: check it in `finops.config.json` → `dimensions` and set each customer's markup in `billing.markupPct`.
+
 ## Multiple AWS accounts (AWS accounts and Accounts & onboarding pages)
 
 All accounts are listed in `finops.config.json` under `accounts` (name, owner, budget). The app also finds them by itself:
