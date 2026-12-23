@@ -197,3 +197,26 @@ details[open] > summary::before { content: "▾ "; }
 h2.ct { font-size: 16px; margin: 0 0 4px; } p.ch { margin: 0 0 10px; }
 .tile.hero .per { color: inherit; opacity: .75; }
 .btn.primary .muted { color: inherit; opacity: .8; }
+
+/* ---------- sign-in and user menu ---------- */
+.usermenu { position: relative; }
+.usermenu .menubtn { display: inline-flex; align-items: center; gap: 8px; }
+.avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.uname { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown.right { left: auto; right: 0; min-width: 260px; }
+.dditem.static { cursor: default; }
+.dditem.static:hover { background: none; }
+button.dditem.signout { width: 100%; border: 0; background: none; text-align: left; font: inherit; }
+button.dditem.signout:hover { background: var(--hover); }
+.authwrap { min-height: 78vh; display: grid; place-items: center; padding: 24px; }
+.authcard { width: 100%; max-width: 400px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px; box-shadow: 0 12px 40px rgba(0,0,0,.08); }
+.authcard h1 { font-size: 22px; margin: 10px 0 4px; }
+.authcard form { display: grid; gap: 12px; margin-top: 18px; }
+.authcard label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+.authcard input, .userform input, .userform select { font: inherit; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+.authbrand { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.userform { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end; }
+.userform label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; }
+.rolebox { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.rolebox > div { border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 13px; }
+.authbanner { background: var(--warn-bg); font-size: 13px; padding: 8px 16px; border-radius: 10px; margin: 12px 0 0; }

@@ -1,3 +1,4 @@
+import { getSession } from "@/lib/auth";
 import { nonProdInstances } from "@/lib/optimize";
 import { actionsStatus } from "@/lib/actions";
 import { getCosts, accountName } from "@/lib/costs";
@@ -11,7 +12,7 @@ export default async function Scheduling({ searchParams }: PageProps) {
   const sp = await searchParams;
   const demo = sp.demo === "1";
   const [np, costs] = await Promise.all([nonProdInstances({ demo, force: sp.refresh === "1" }), getCosts({ demo })]);
-  const st = actionsStatus();
+  const st = actionsStatus((await getSession())?.role);
   const running = np.items.filter((i) => i.state === "running");
   const sched = np.items.filter((i) => i.scheduled);
   // Office hours = 12 h on 5 weekdays = 60 of 168 hours; stopping the rest saves ~64% of instance-hours.
@@ -44,8 +45,8 @@ export default async function Scheduling({ searchParams }: PageProps) {
                   <td><Status tone={i.state === "running" ? "good" : "neutral"}>{i.state}</Status></td>
                   <td>{i.scheduled ? <Status tone="info">office hours</Status> : <span className="muted small">Not tagged</span>}</td>
                   <td>{i.state === "running"
-                    ? <ActionForm kind="stopInstance" account={i.account} region={i.region} resourceId={i.instanceId} confirmWord="STOP" label="Stop" enabled={st.enabled} demo={demo} />
-                    : <ActionForm kind="startInstance" account={i.account} region={i.region} resourceId={i.instanceId} confirmWord="START" label="Start" enabled={st.enabled} demo={demo} />}</td>
+                    ? <ActionForm kind="stopInstance" account={i.account} region={i.region} resourceId={i.instanceId} confirmWord="STOP" label="Stop" enabled={st.enabled} login={st.login} demo={demo} />
+                    : <ActionForm kind="startInstance" account={i.account} region={i.region} resourceId={i.instanceId} confirmWord="START" label="Start" enabled={st.enabled} login={st.login} demo={demo} />}</td>
                 </tr>
               ))}
               {!np.items.length && <tr><td colSpan={7} className="muted">No instances tagged {config.environmentTag} with a non-production value.</td></tr>}

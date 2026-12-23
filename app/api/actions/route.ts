@@ -1,4 +1,5 @@
 import { runAction, type ActionRequest } from "@/lib/actions";
+import { getSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,9 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ ok: false, message: "Invalid JSON." }, { status: 400 });
   }
+  const s = await getSession();
   const r = await runAction({
+    actor: s ? { email: s.email, role: s.role } : undefined,
     kind: body.kind as ActionRequest["kind"], account: String(body.account ?? ""), region: String(body.region ?? ""),
     resourceId: String(body.resourceId ?? ""), password: String(body.password ?? ""), confirm: String(body.confirm ?? ""),
     dryRunOnly: body.dryRunOnly !== false,

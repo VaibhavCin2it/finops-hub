@@ -12,13 +12,19 @@ import { clearCache } from "./cache";
 import { nonProdInstances, gp3Plan } from "./optimize";
 import { logActivity } from "./state";
 import type { ActionKind } from "./optimize";
+import { loginEnabled } from "./session-core";
 
 const password = () => process.env.FINOPS_ACTIONS_PASSWORD ?? "";
 
-export function actionsStatus(): { enabled: boolean; reason: string } {
-  if (!config.actionsEnabledInConfig) return { enabled: false, reason: 'Actions are off. Set "actions": { "enabled": true } in finops.config.json.' };
-  if (password().length < 12) return { enabled: false, reason: "Actions need an actions password: set FINOPS_ACTIONS_PASSWORD (12+ characters) in the Amplify environment variables and redeploy." };
-  return { enabled: true, reason: "Actions are on. Each one runs as an EC2 dry run first, and needs the actions password and a typed confirmation." };
+export function actionsStatus(role?: string): { enabled: boolean; reason: string; login: boolean } {
+  const login = loginEnabled();
+  if (!config.actionsEnabledInConfig) return { enabled: false, login, reason: 'Actions are off. Set "actions": { "enabled": true } in finops.config.json.' };
+  if (login) {
+    if (role && role !== "admin" && role !== "operator") return { enabled: false, login, reason: "Your role (Viewer) is read-only. Ask an admin for the Operator role to run actions." };
+    return { enabled: true, login, reason: "Actions are on for Admins and Operators. Each one runs as a dry run first and needs a typed confirmation; it is logged with your email." };
+  }
+  if (password().length < 12) return { enabled: false, login, reason: "Actions need an actions password: set FINOPS_ACTIONS_PASSWORD (12+ characters) in the Amplify environment variables and redeploy." };
+  return { enabled: true, login, reason: "Actions are on. Each one runs as an EC2 dry run first, and needs the actions password and a typed confirmation." };
 }
 
 function passwordOk(given: string) {
@@ -44,7 +50,7 @@ const TAG_VALUE = /^[\w .:/=+\-@]{1,128}$/;
 const EMAIL = /^[^\s@,;]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
 export const BUDGET_NAME = "finops-hub-monthly";
 
-export type ActionRequest = { kind: ActionKind; account: string; region: string; resourceId: string; password: string; confirm: string; dryRunOnly: boolean; params?: Record<string, string> };
+export type ActionRequest = { kind: ActionKind; account: string; region: string; resourceId: string; password: string; confirm: string; dryRunOnly: boolean; params?: Record<string, string>; actor?: { email: string; role: string }; trusted?: boolean };
 export type ActionResult = { ok: boolean; dryRun: boolean; message: string };
 
 /** EC2 dry run: true if IAM allows it, otherwise throws a readable error. */
@@ -63,7 +69,7 @@ async function dry(fn: () => Promise<unknown>): Promise<true> {
 }
 
 function audit(req: ActionRequest, result: ActionResult) {
-  const entry = { at: new Date().toISOString(), kind: req.kind, account: req.account, region: req.region, resourceId: req.resourceId, dryRunOnly: req.dryRunOnly, ok: result.ok, message: result.message };
+  const entry = { at: new Date().toISOString(), kind: req.kind, account: req.account, region: req.region, resourceId: req.resourceId, dryRunOnly: req.dryRunOnly, ok: result.ok, message: req.actor ? `${result.message} (by ${req.actor.email})` : result.message, by: req.actor?.email };
   console.log(JSON.stringify({ audit: "finops-action", ...entry }));
   return entry;
 }
@@ -77,9 +83,11 @@ export async function runAction(req: ActionRequest): Promise<ActionResult> {
 }
 
 async function runInner(req: ActionRequest): Promise<ActionResult> {
-  const st = actionsStatus();
+  const st = actionsStatus(req.actor?.role);
   if (!st.enabled) return { ok: false, dryRun: true, message: st.reason };
-  if (!passwordOk(req.password)) return { ok: false, dryRun: true, message: "Wrong actions password." };
+  if (st.login) {
+    if (!req.trusted && !(req.actor && (req.actor.role === "admin" || req.actor.role === "operator"))) return { ok: false, dryRun: true, message: "Sign in as an Admin or Operator to run actions." };
+  } else if (!passwordOk(req.password)) return { ok: false, dryRun: true, message: "Wrong actions password." };
   if (!(req.kind in ID) || !ID[req.kind].test(req.resourceId)) return { ok: false, dryRun: true, message: "Unknown action or resource ID." };
   if (req.kind === "tagResource") req.region = req.resourceId.split(":")[3] || "us-east-1";
   if (req.kind === "createBudget") req.region = "us-east-1";
@@ -217,16 +225,15 @@ async function runInner(req: ActionRequest): Promise<ActionResult> {
 
 /** Scheduled stop/start of non-production instances tagged Schedule = office-hours. */
 export async function runSchedule(mode: "stop" | "start", given: string, dryRunOnly: boolean) {
-  const st = actionsStatus();
-  if (!st.enabled) return { ok: false, results: [], message: st.reason };
-  if (!passwordOk(given)) return { ok: false, results: [], message: "Wrong actions password." };
+  if (!config.actionsEnabledInConfig) return { ok: false, results: [], message: actionsStatus().reason };
+  if (!passwordOk(given)) return { ok: false, results: [], message: "Wrong actions password (the scheduler always uses FINOPS_ACTIONS_PASSWORD)." };
   const { items } = await nonProdInstances({ force: true });
   const targets = items.filter((i) => i.scheduled && (mode === "stop" ? i.state === "running" : i.state === "stopped"));
   const results: { instanceId: string; region: string; account: string; ok: boolean; message: string }[] = [];
   for (const t of targets) {
     const r = await runAction({
       kind: mode === "stop" ? "stopInstance" : "startInstance", account: t.account, region: t.region, resourceId: t.instanceId,
-      password: given, confirm: mode === "stop" ? "STOP" : "START", dryRunOnly,
+      password: given, confirm: mode === "stop" ? "STOP" : "START", dryRunOnly, trusted: true, actor: { email: "scheduler (GitHub)", role: "operator" },
     });
     results.push({ instanceId: t.instanceId, region: t.region, account: t.account, ok: r.ok, message: r.message });
   }

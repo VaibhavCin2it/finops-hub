@@ -19,7 +19,7 @@ const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", curren
 const load = (): Record<string, ItemState> => { try { return JSON.parse(localStorage.getItem(LOCAL) ?? "{}"); } catch { return {}; } };
 const keep = (s: Record<string, ItemState>) => { try { localStorage.setItem(LOCAL, JSON.stringify(s)); } catch { /* storage unavailable */ } };
 
-export function ActionCenter({ items, actions, demo }: { items: Opp[]; actions: { enabled: boolean; reason: string }; demo: boolean }) {
+export function ActionCenter({ items, actions, demo }: { items: Opp[]; actions: { enabled: boolean; reason: string; login?: boolean }; demo: boolean }) {
   const [state, setState] = useState<Record<string, ItemState>>({});
   const [activity, setActivity] = useState<Activity[]>([]);
   const [store, setStore] = useState<Store>({ shared: false, writable: false, reason: "Loading…" });
@@ -69,7 +69,7 @@ export function ActionCenter({ items, actions, demo }: { items: Opp[]; actions: 
     const next = { ...state };
     for (const c of changes) next[c.id] = { ...next[c.id], ...c, updatedAt: new Date().toISOString(), by: who || undefined };
     if (store.shared && store.writable) {
-      if (!password) { setMsg({ ok: false, text: "Enter the actions password (top right) to save changes for everyone." }); return; }
+      if (!actions.login && !password) { setMsg({ ok: false, text: "Enter the actions password (top right) to save changes for everyone." }); return; }
       const r = await fetch("/api/action-center", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ changes, password, by: who }) });
       const j = await r.json();
       setMsg({ ok: j.ok, text: j.message });
@@ -122,8 +122,8 @@ export function ActionCenter({ items, actions, demo }: { items: Opp[]; actions: 
         <div className="ac-store small">
           <span className={store.shared && store.writable ? "good-text" : "muted"}>{store.shared && store.writable ? "✓ Shared with your team." : "ⓘ"} {store.reason}</span>
           <span className="ac-who">
-            <input placeholder="Your name" value={who} onChange={(e) => { setWho(e.target.value); try { localStorage.setItem("finops-who", e.target.value); } catch { /* ignore */ } }} />
-            {(store.writable || actions.enabled) && <input type="password" placeholder="Actions password" value={password} autoComplete="off" onChange={(e) => { setPassword(e.target.value); try { sessionStorage.setItem("finops-pw", e.target.value); } catch { /* ignore */ } }} />}
+            {!actions.login && <input placeholder="Your name" value={who} onChange={(e) => { setWho(e.target.value); try { localStorage.setItem("finops-who", e.target.value); } catch { /* ignore */ } }} />}
+            {!actions.login && (store.writable || actions.enabled) && <input type="password" placeholder="Actions password" value={password} autoComplete="off" onChange={(e) => { setPassword(e.target.value); try { sessionStorage.setItem("finops-pw", e.target.value); } catch { /* ignore */ } }} />}
           </span>
         </div>
         {msg && <div className={`small ${msg.ok ? "good-text" : "bad-text"}`} style={{ marginTop: 6 }}>{msg.text}</div>}
@@ -169,7 +169,7 @@ export function ActionCenter({ items, actions, demo }: { items: Opp[]; actions: 
                     {i.action ? (
                       <button type="button" className="btn" onClick={() => setOpen(open === i.id ? null : i.id)} disabled={!actions.enabled} title={actions.enabled ? "" : actions.reason}>{i.action.label}{!actions.enabled && " (off)"}</button>
                     ) : <span className="muted small">{i.link?.startsWith("http") ? "In AWS console" : "Review"}</span>}
-                    {open === i.id && i.action && <RunPanel item={i} password={password} onDone={(ok, text, dry) => { setMsg({ ok, text }); setActivity((a) => [{ at: new Date().toISOString(), type: "action", ok, message: text }, ...a]); if (ok && !dry) setStatuses([i.id], "done"); }} />}
+                    {open === i.id && i.action && <RunPanel item={i} login={!!actions.login} password={password} onDone={(ok, text, dry) => { setMsg({ ok, text }); setActivity((a) => [{ at: new Date().toISOString(), type: "action", ok, message: text }, ...a]); if (ok && !dry) setStatuses([i.id], "done"); }} />}
                   </td>
                 </tr>
               );
@@ -194,7 +194,7 @@ export function ActionCenter({ items, actions, demo }: { items: Opp[]; actions: 
   );
 }
 
-function RunPanel({ item, password, onDone }: { item: Opp; password: string; onDone: (ok: boolean, text: string, dry: boolean) => void }) {
+function RunPanel({ item, password, login, onDone }: { item: Opp; password: string; login: boolean; onDone: (ok: boolean, text: string, dry: boolean) => void }) {
   const a = item.action!;
   const [vals, setVals] = useState<Record<string, string>>(Object.fromEntries((a.fields ?? []).map((f) => [f.name, f.value ?? ""])));
   const [pw, setPw] = useState(password);
@@ -219,8 +219,8 @@ function RunPanel({ item, password, onDone }: { item: Opp; password: string; onD
       {(a.fields ?? []).map((f) => (
         <label key={f.name} className="small">{f.label}<input type={f.type ?? "text"} value={vals[f.name] ?? ""} placeholder={f.placeholder} onChange={(e) => { setVals({ ...vals, [f.name]: e.target.value }); setDryOk(false); }} /></label>
       ))}
-      <input type="password" placeholder="Actions password" value={pw} onChange={(e) => { setPw(e.target.value); setDryOk(false); }} autoComplete="off" />
-      <button type="button" onClick={() => send(true)} disabled={busy || !pw}>1. Dry run</button>
+      {!login && <input type="password" placeholder="Actions password" value={pw} onChange={(e) => { setPw(e.target.value); setDryOk(false); }} autoComplete="off" />}
+      <button type="button" onClick={() => send(true)} disabled={busy || (!login && !pw)}>1. Dry run</button>
       {dryOk && <>
         <input placeholder={`Type ${a.confirm} to confirm`} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         <button type="button" className="danger" onClick={() => send(false)} disabled={busy || confirm.trim() !== a.confirm}>2. {a.label}</button>

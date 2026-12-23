@@ -1,4 +1,5 @@
 import { readState, saveStatuses, storeStatus, type StatusChange } from "@/lib/state";
+import { getSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export async function POST(request: Request) {
   if (!(request.headers.get("content-type") ?? "").includes("application/json")) return Response.json({ ok: false, message: "Send JSON." }, { status: 415 });
   let body: { changes?: StatusChange[]; password?: string; by?: string };
   try { body = await request.json(); } catch { return Response.json({ ok: false, message: "Invalid JSON." }, { status: 400 }); }
-  const r = await saveStatuses(Array.isArray(body.changes) ? body.changes : [], String(body.password ?? ""), body.by);
+  const s = await getSession();
+  const r = await saveStatuses(Array.isArray(body.changes) ? body.changes : [], String(body.password ?? ""), body.by, s);
   return Response.json(r, { status: r.ok ? 200 : 400, headers: { "cache-control": "no-store" } });
 }

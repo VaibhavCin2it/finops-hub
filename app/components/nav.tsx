@@ -34,12 +34,17 @@ const GROUPS: { title: string; items: Item[] }[] = [
   ] },
   { title: "Admin", items: [
     { href: "/admin", label: "Accounts & onboarding", ico: "⚙", desc: "Register and connect AWS accounts" },
+    { href: "/admin/users", label: "Users & roles", ico: "☺", desc: "Who can sign in, and what they may do" },
   ] },
 ];
 
 const withDemo = (href: string, demo: boolean) => (demo ? `${href}${href.includes("?") ? "&" : "?"}demo=1` : href);
 
-export function TopNav({ accounts }: { accounts: { id: string; name: string }[] }) {
+type NavUser = { email: string; name: string; role: string } | null;
+const ROLE_LABEL: Record<string, string> = { admin: "Admin", operator: "Operator", viewer: "Viewer" };
+
+export function TopNav({ accounts, user, auth }: { accounts: { id: string; name: string }[]; user?: NavUser; auth?: boolean }) {
+  const groups = auth && user?.role !== "admin" ? GROUPS.filter((g) => g.title !== "Admin") : GROUPS;
   const path = usePathname();
   const demo = useSearchParams().get("demo") === "1";
   const [open, setOpen] = useState<string | null>(null);
@@ -58,15 +63,15 @@ export function TopNav({ accounts }: { accounts: { id: string; name: string }[] 
     return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("mousedown", onClick); };
   }, []);
 
-  const activeGroup = GROUPS.find((g) => g.items.some((i) => i.href === path))?.title;
-  const current = GROUPS.flatMap((g) => g.items).find((i) => i.href === path);
+  const activeGroup = groups.find((g) => g.items.some((i) => i.href === path))?.title;
+  const current = groups.flatMap((g) => g.items).find((i) => i.href === path);
 
   return (
     <>
       <header className="topnav" ref={ref}>
         <Link href={withDemo("/", demo)} className="brand"><span className="logo" aria-hidden="true">$</span>FinOps Hub</Link>
         <nav aria-label="Modules" className="menus">
-          {GROUPS.map((g) => (
+          {groups.map((g) => (
             <div key={g.title} className="menu" onMouseLeave={() => setOpen((o) => (o === g.title ? null : o))}>
               <button type="button" className={`menubtn${activeGroup === g.title ? " active" : ""}`} aria-expanded={open === g.title}
                 onClick={() => setOpen(open === g.title ? null : g.title)} onMouseEnter={() => setOpen(g.title)}>
@@ -88,23 +93,39 @@ export function TopNav({ accounts }: { accounts: { id: string; name: string }[] 
         <div className="navright">
           {current && <span className="crumb">{activeGroup} › <b>{current.label}</b></span>}
           <button type="button" className="searchbtn" onClick={() => setPalette(true)}>⌕ Search <kbd>Ctrl K</kbd></button>
+          {user && (
+            <div className="menu usermenu">
+              <button type="button" className="menubtn" aria-expanded={open === "__user"} onClick={() => setOpen(open === "__user" ? null : "__user")}>
+                <span className="avatar" aria-hidden="true">{(user.name || user.email).slice(0, 1).toUpperCase()}</span>
+                <span className="uname">{user.name || user.email}</span> <span aria-hidden="true" className="caret">▾</span>
+              </button>
+              {open === "__user" && (
+                <div className="dropdown right" role="menu">
+                  <div className="dditem static"><span><b>{user.email}</b><span className="dddesc">Role: {ROLE_LABEL[user.role] ?? user.role}</span></span></div>
+                  <Link href="/account" role="menuitem" className="dditem"><span className="ico" aria-hidden="true">⚿</span><span><b>My account</b><span className="dddesc">Change your password</span></span></Link>
+                  {user.role === "admin" && <Link href="/admin/users" role="menuitem" className="dditem"><span className="ico" aria-hidden="true">☺</span><span><b>Users & roles</b><span className="dddesc">Add people, set roles</span></span></Link>}
+                  <form method="post" action="/api/auth/logout"><button type="submit" className="dditem signout" role="menuitem"><span className="ico" aria-hidden="true">⏻</span><span><b>Sign out</b></span></button></form>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </header>
-      {palette && <Palette accounts={accounts} demo={demo} onClose={() => setPalette(false)} />}
+      {palette && <Palette accounts={accounts} demo={demo} groups={groups} onClose={() => setPalette(false)} />}
     </>
   );
 }
 
-function Palette({ accounts, demo, onClose }: { accounts: { id: string; name: string }[]; demo: boolean; onClose: () => void }) {
+function Palette({ accounts, demo, groups, onClose }: { accounts: { id: string; name: string }[]; demo: boolean; groups: typeof GROUPS; onClose: () => void }) {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const all = useMemo(() => [
-    ...GROUPS.flatMap((g) => g.items.map((i) => ({ kind: g.title, label: i.label, hint: i.desc, href: i.href }))),
+    ...groups.flatMap((g) => g.items.map((i) => ({ kind: g.title, label: i.label, hint: i.desc, href: i.href }))),
     ...accounts.map((a) => ({ kind: "Account", label: a.name, hint: a.id, href: `/accounts?id=${a.id}` })),
     { kind: "Action", label: demo ? "Show my data" : "View demo data", hint: "Switch data", href: demo ? "/" : "/?demo=1" },
     { kind: "Action", label: "Download Excel pack", hint: "10 sheets", href: "/api/excel" },
-  ], [accounts, demo]);
+  ], [accounts, demo, groups]);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const hits = all.filter((x) => words.every((w) => `${x.label} ${x.hint} ${x.kind}`.toLowerCase().includes(w))).slice(0, 12);
   const go = (href: string) => {

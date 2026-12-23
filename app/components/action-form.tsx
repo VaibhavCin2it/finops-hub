@@ -1,10 +1,10 @@
 "use client";
 import { useState } from "react";
 
-type Props = { kind: string; account: string; region: string; resourceId: string; confirmWord: string; label: string; enabled: boolean; demo: boolean };
+type Props = { kind: string; account: string; region: string; resourceId: string; confirmWord: string; label: string; enabled: boolean; demo: boolean; login?: boolean };
 
 /** Opt-in action: password → EC2 dry run → typed confirmation → run. */
-export function ActionForm({ kind, account, region, resourceId, confirmWord, label, enabled, demo }: Props) {
+export function ActionForm({ kind, account, region, resourceId, confirmWord, label, enabled, demo, login }: Props) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,8 +38,8 @@ export function ActionForm({ kind, account, region, resourceId, confirmWord, lab
     <details className="act">
       <summary><span className="btn">{label}</span></summary>
       <div className="actbox">
-        <input type="password" placeholder="Actions password" value={password} onChange={(e) => { setPassword(e.target.value); setDryOk(false); }} autoComplete="off" />
-        <button type="button" onClick={() => send(true)} disabled={busy || !password}>1. Dry run</button>
+        {!login && <input type="password" placeholder="Actions password" value={password} onChange={(e) => { setPassword(e.target.value); setDryOk(false); }} autoComplete="off" />}
+        <button type="button" onClick={() => send(true)} disabled={busy || (!login && !password)}>1. Dry run</button>
         {dryOk && (
           <>
             <input placeholder={`Type ${confirmWord} to confirm`} value={confirm} onChange={(e) => setConfirm(e.target.value)} />

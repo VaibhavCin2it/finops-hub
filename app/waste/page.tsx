@@ -1,3 +1,4 @@
+import { getSession } from "@/lib/auth";
 import { wasteScan } from "@/lib/optimize";
 import { actionsStatus, CONFIRM } from "@/lib/actions";
 import { getCosts, accountName } from "@/lib/costs";
@@ -15,7 +16,7 @@ export default async function Waste({ searchParams }: PageProps) {
   const sp = await searchParams;
   const demo = sp.demo === "1";
   const [scan, costs] = await Promise.all([wasteScan({ demo, force: sp.refresh === "1" }), getCosts({ demo })]);
-  const st = actionsStatus();
+  const st = actionsStatus((await getSession())?.role);
   const a = analyse(costs);
   const total = scan.items.reduce((t, i) => t + i.monthly, 0);
   const byKind = new Map<string, { n: number; v: number }>();
@@ -57,7 +58,7 @@ export default async function Waste({ searchParams }: PageProps) {
                   <td className="small">{w.detail}</td>
                   <td className="num muted">{w.ageDays == null ? "-" : `${w.ageDays} d`}</td>
                   <td className="num bad-text">{usd(w.monthly, 2)}</td>
-                  <td>{w.action ? <ActionForm kind={w.action} account={w.account} region={w.region} resourceId={w.resourceId} confirmWord={CONFIRM[w.action]} label={LABEL[w.action] ?? w.action} enabled={st.enabled} demo={demo} /> : <span className="muted small">Review in console</span>}</td>
+                  <td>{w.action ? <ActionForm kind={w.action} account={w.account} region={w.region} resourceId={w.resourceId} confirmWord={CONFIRM[w.action]} label={LABEL[w.action] ?? w.action} enabled={st.enabled} login={st.login} demo={demo} /> : <span className="muted small">Review in console</span>}</td>
                 </tr>
               ))}
               {!scan.items.length && <tr><td colSpan={7} className="muted">No waste found. 🎉</td></tr>}

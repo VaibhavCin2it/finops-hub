@@ -66,6 +66,10 @@ Then, once each:
 
 The starting Customer grouping of the 12 accounts is a guess from the account names: check it in `finops.config.json` → `dimensions` and set each customer's markup in `billing.markupPct`.
 
+## Sign-in, users and roles
+
+Email and password sign-in with Admin, Operator and Viewer roles. Turn it on with `FINOPS_ADMIN_EMAIL` and `FINOPS_ADMIN_PASSWORD` in the Amplify environment variables; see [docs/USERS.md](docs/USERS.md).
+
 ## Multiple AWS accounts (AWS accounts and Accounts & onboarding pages)
 
 **Connect one account:** in that account's CloudShell (us-east-1) run

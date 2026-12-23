@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { S3Client, GetObjectCommand, PutObjectCommand, HeadBucketCommand } from "@aws-sdk/client-s3";
 import { clientFor, hubAccount, errText } from "./aws";
 import { memo } from "./cache";
+import { loginEnabled } from "./session-core";
 
 /**
  * Shared Action Center state (status, owner and note per opportunity, plus an activity log), kept as one small
@@ -10,7 +11,7 @@ import { memo } from "./cache";
  */
 export type Status = "open" | "in_progress" | "done" | "dismissed";
 export type ItemState = { status: Status; owner?: string; note?: string; savings?: number; title?: string; updatedAt: string; by?: string };
-export type Activity = { at: string; type: "action" | "status"; kind?: string; account?: string; region?: string; resourceId?: string; ok?: boolean; dryRunOnly?: boolean; message: string };
+export type Activity = { at: string; by?: string; type: "action" | "status"; kind?: string; account?: string; region?: string; resourceId?: string; ok?: boolean; dryRunOnly?: boolean; message: string };
 export type State = { items: Record<string, ItemState>; activity: Activity[] };
 export type StoreStatus = { shared: boolean; writable: boolean; reason: string; bucket?: string };
 
@@ -29,11 +30,12 @@ async function s3() {
 /** Is the shared store there, and may this app write to it? (cached 10 minutes) */
 export function storeStatus(force = false): Promise<StoreStatus> {
   return memo("state-store", 10 * 60_000, async () => {
-    const writable = editorPassword().length >= 12;
+    const login = loginEnabled();
+    const writable = login || editorPassword().length >= 12;
     try {
       const b = await bucket();
       await (await s3()).send(new HeadBucketCommand({ Bucket: b }));
-      return { shared: true, writable, bucket: b, reason: writable ? "Changes are saved for everyone and need the actions password." : "Set FINOPS_ACTIONS_PASSWORD in Amplify to allow changes; until then changes stay in this browser." };
+      return { shared: true, writable, bucket: b, reason: login ? "Changes are saved for everyone; Admins and Operators can change status." : writable ? "Changes are saved for everyone and need the actions password." : "Set FINOPS_ACTIONS_PASSWORD in Amplify to allow changes; until then changes stay in this browser." };
     } catch (e) {
       const msg = errText(e);
       return { shared: false, writable: false, reason: /NotFound|NoSuchBucket|404|Forbidden|AccessDenied|403/i.test(msg) ? "Changes stay in this browser. Update the hub stack to the latest template (it adds the shared state bucket) to share them with your team." : `Changes stay in this browser (${msg}).` };
@@ -92,11 +94,14 @@ function passwordOk(given: string) {
 export type StatusChange = { id: string; status: Status; owner?: string; note?: string; savings?: number; title?: string };
 
 /** Save status changes (Action Center). Needs the shared store and the actions password. */
-export async function saveStatuses(changes: StatusChange[], given: string, by?: string): Promise<{ ok: boolean; message: string; state?: State }> {
+export async function saveStatuses(changes: StatusChange[], given: string, by?: string, actor?: { email: string; role: string } | null): Promise<{ ok: boolean; message: string; state?: State }> {
   const st = await storeStatus();
   if (!st.shared) return { ok: false, message: st.reason };
   if (!st.writable) return { ok: false, message: st.reason };
-  if (!passwordOk(given)) return { ok: false, message: "Wrong actions password." };
+  if (loginEnabled()) {
+    if (!actor || (actor.role !== "admin" && actor.role !== "operator")) return { ok: false, message: "Your role is read-only. Ask an admin for the Operator role." };
+    by = actor.email;
+  } else if (!passwordOk(given)) return { ok: false, message: "Wrong actions password." };
   const clean = changes.slice(0, 500).filter((c) => /^[\w:./@+=,-]{1,300}$/.test(c.id) && STATUSES.includes(c.status));
   if (!clean.length) return { ok: false, message: "Nothing to save." };
   const at = new Date().toISOString();

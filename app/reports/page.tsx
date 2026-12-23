@@ -1,3 +1,4 @@
+import { getSession } from "@/lib/auth";
 import { monthsBack } from "@/lib/periods";
 import { actionsStatus } from "@/lib/actions";
 import { Header, Card, Status, href, type PageProps } from "../components/ui";
@@ -8,7 +9,7 @@ export default async function Reports({ searchParams }: PageProps) {
   const sp = await searchParams;
   const demo = sp.demo === "1";
   const months = monthsBack(3);
-  const act = actionsStatus();
+  const act = actionsStatus((await getSession())?.role);
 
   const downloads: [string, string, string][] = [
     ["Monthly FinOps pack (Excel)", "Summary, KPIs, accounts, services, showback, chargeback journal, budgets, recommendations, waste, commitments and anomalies.", href("/api/excel", demo, { month: months[1] })],

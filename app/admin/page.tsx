@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { accountRegistry } from "@/lib/registry";
+import { redirect } from "next/navigation";
+import { getSession, can, loginEnabled } from "@/lib/auth";
 import { accountHealth, type AccountHealth } from "@/lib/health";
 import { Cmd, RegisterForm } from "../components/admin-tools";
 import { Connection } from "../components/connection";
@@ -12,6 +14,7 @@ const RAW = "https://raw.githubusercontent.com/VaibhavCin2it/finops-hub/main";
 
 export default async function Admin({ searchParams }: PageProps) {
   const sp = await searchParams;
+  if (loginEnabled() && !can.admin(await getSession())) redirect("/?denied=admin");
   const demo = sp.demo === "1";
   const reg = await accountRegistry({ demo, force: sp.refresh === "1" });
   const hub = reg.hub ?? "<hub account id>";

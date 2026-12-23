@@ -26,3 +26,7 @@ export function memo<T>(key: string, ttlMs: number, fn: () => Promise<T>, force 
 export function clearCache() {
   store.clear();
 }
+
+export function clearKey(key: string) {
+  store.delete(key);
+}
