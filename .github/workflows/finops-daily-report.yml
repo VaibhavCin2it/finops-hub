@@ -1,0 +1,32 @@
+name: FinOps daily report
+
+on:
+  schedule:
+    - cron: "17 5 * * *" # every day 05:17 UTC (07:17 in South Africa)
+  workflow_dispatch: {} # "Run workflow" button for a report on demand
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: finops-daily-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Post cost report and budget alerts
+        uses: actions/github-script@v7
+        env:
+          FINOPS_URL: ${{ vars.FINOPS_URL }} # optional, defaults to https://finops-hub.amplify.app
+          FINOPS_PASSWORD: ${{ secrets.FINOPS_DASHBOARD_PASSWORD }} # only if you set a dashboard password
+          FAIL_ON_OVER_BUDGET: ${{ vars.FINOPS_FAIL_ON_OVER_BUDGET }} # set to "false" to keep runs green
+        with:
+          script: |
+            const report = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/finops-report.js`);
+            await report({ github, context, core });
