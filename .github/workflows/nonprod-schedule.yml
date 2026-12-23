@@ -1,0 +1,55 @@
+name: Non-prod schedule
+
+# Stops instances tagged Schedule = office-hours (and a non-production Environment) in the evening
+# and starts them in the morning, on weekdays. Off until you set the repository variable
+# FINOPS_SCHEDULE_ENABLED = true and the secret FINOPS_ACTIONS_PASSWORD (actions must be on in the app).
+on:
+  schedule:
+    - cron: "0 17 * * 1-5" # 19:00 SAST: stop
+    - cron: "0 5 * * 1-5"  # 07:00 SAST: start
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: stop or start
+        type: choice
+        options: [stop, start]
+        default: stop
+      dry_run:
+        description: Dry run only (nothing is stopped or started)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nonprod-schedule
+  cancel-in-progress: false
+
+jobs:
+  schedule:
+    if: ${{ vars.FINOPS_SCHEDULE_ENABLED == 'true' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Stop or start scheduled non-prod instances
+        env:
+          FINOPS_URL: ${{ vars.FINOPS_URL || 'https://finops-hub.amplify.app' }}
+          ACTIONS_PASSWORD: ${{ secrets.FINOPS_ACTIONS_PASSWORD }}
+          DASHBOARD_PASSWORD: ${{ secrets.FINOPS_DASHBOARD_PASSWORD }}
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '0 17 * * 1-5' && 'stop' || 'start') }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ACTIONS_PASSWORD" ]; then echo "::error::Set the FINOPS_ACTIONS_PASSWORD secret."; exit 1; fi
+          AUTH=()
+          if [ -n "$DASHBOARD_PASSWORD" ]; then AUTH=(-u "github:$DASHBOARD_PASSWORD"); fi
+          BODY=$(jq -n --arg mode "$MODE" --argjson dry "$DRY_RUN" '{mode: $mode, dryRunOnly: $dry}')
+          code=$(curl -sS -o out.json -w '%{http_code}' "${AUTH[@]}" -X POST "$FINOPS_URL/api/actions/schedule" \
+            -H 'content-type: application/json' -H "x-finops-actions-password: $ACTIONS_PASSWORD" -d "$BODY")
+          jq . out.json
+          {
+            echo "### Non-prod schedule: $MODE$( [ "$DRY_RUN" = "true" ] && echo ' (dry run)')"
+            jq -r '.message, (.results[] | "- \(.instanceId) (\(.region)): \(.message)")' out.json
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" != "200" ]; then echo "::error::HTTP $code"; exit 1; fi
