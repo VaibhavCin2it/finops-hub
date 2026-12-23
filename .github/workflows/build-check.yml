@@ -1,0 +1,35 @@
+name: Build check
+
+# Catches build errors on pull requests before Amplify deploys them.
+# Amplify itself deploys main to production on every push (Git connection).
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Validate finops.config.json
+        run: node -e "JSON.parse(require('fs').readFileSync('finops.config.json','utf8')); console.log('finops.config.json is valid JSON')"
+
+      - name: Build exactly like Amplify
+        run: npx @aws-amplifygen3/adapter-nextjs
