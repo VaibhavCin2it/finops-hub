@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  FinOps Hub member account role (v4). Deploy in each member account (any region; IAM is global) that you want
+  FinOps Hub member account role (v6). Deploy in each member account (any region; IAM is global) that you want
   scanned for waste, tags, recommendations and non-prod scheduling. Then add the account ID to
   "scanAccounts" in finops.config.json. Bill data still comes from the payer account's stack.
 
@@ -96,6 +96,36 @@ Resources:
             Condition:
               StringEqualsIgnoreCase:
                 aws:ResourceTag/Environment: !Ref NonProdValues
+          - Sid: Gp2ToGp3
+            Effect: Allow
+            Action: ec2:ModifyVolume
+            Resource: !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:volume/*"
+          - Sid: AddMissingTags
+            Effect: Allow
+            Action:
+              - tag:TagResources
+              - ec2:CreateTags
+              - rds:AddTagsToResource
+              - lambda:TagResource
+              - elasticloadbalancing:AddTags
+              - dynamodb:TagResource
+              - ecs:TagResource
+              - eks:TagResource
+              - elasticache:AddTagsToResource
+              - sns:TagResource
+              - sqs:TagQueue
+              - logs:TagResource
+              - kms:TagResource
+              - secretsmanager:TagResource
+              - cloudfront:TagResource
+              - elasticfilesystem:TagResource
+            Resource: "*"
+          - Sid: CreateBudgets
+            Effect: Allow
+            Action:
+              - budgets:ModifyBudget
+              - budgets:ViewBudget
+            Resource: !Sub "arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/*"
 
 Outputs:
   RoleArn:

@@ -59,8 +59,19 @@ const EIP_MONTH = 0.005 * 730;
 const SNAP_GB = 0.05;
 const LB_MONTH: Record<string, number> = { application: 0.0225 * 730, network: 0.0225 * 730, gateway: 0.0125 * 730 };
 
-export type WasteKind = "Unattached EBS volume" | "Unused Elastic IP" | "Old snapshot" | "Long-stopped instance" | "Idle load balancer";
-export type ActionKind = "deleteVolume" | "releaseAddress" | "deleteSnapshot" | "stopInstance" | "startInstance";
+export type WasteKind = "Unattached EBS volume" | "Unused Elastic IP" | "Old snapshot" | "Long-stopped instance" | "Idle load balancer" | "gp2 volume (move to gp3)";
+export type ActionKind = "deleteVolume" | "releaseAddress" | "deleteSnapshot" | "stopInstance" | "startInstance" | "modifyVolumeGp3" | "tagResource" | "createBudget";
+/** Kinds that are idle resources (counted as waste in KPIs); the rest are cheaper-configuration savings. */
+export const IDLE_KINDS: WasteKind[] = ["Unattached EBS volume", "Unused Elastic IP", "Old snapshot", "Long-stopped instance", "Idle load balancer"];
+
+/** gp3 settings that keep a gp2 volume's baseline performance, and the monthly saving after paying for them. */
+export function gp3Plan(sizeGiB: number) {
+  const gp2Iops = Math.min(16000, Math.max(100, sizeGiB * 3));
+  const iops = Math.max(3000, gp2Iops);
+  const throughput = sizeGiB > 170 ? 250 : 125;
+  const saving = sizeGiB * (EBS_GB.gp2 - EBS_GB.gp3) - (iops - 3000) * 0.005 - (throughput - 125) * 0.04;
+  return { iops, throughput, saving };
+}
 export type WasteItem = {
   kind: WasteKind; account: string; region: string; resourceId: string; name: string; detail: string;
   monthly: number; ageDays: number | null; action: ActionKind | null; tags: Record<string, string>;
@@ -77,6 +88,14 @@ async function scanRegion(account: string, region: string): Promise<WasteItem[]>
   ]);
 
   for (const v of volumes) {
+    if (v.VolumeType === "gp2" && v.State === "in-use") {
+      const plan = gp3Plan(v.Size ?? 0);
+      if (plan.saving >= 0.5) items.push({
+        kind: "gp2 volume (move to gp3)", account, region, resourceId: v.VolumeId!, name: nameOf(v.Tags),
+        detail: `${v.Size} GiB gp2 → gp3 at ${plan.iops} IOPS / ${plan.throughput} MiB/s (same baseline, no downtime)`,
+        monthly: plan.saving, ageDays: daysSince(v.CreateTime), action: "modifyVolumeGp3", tags: tagsOf(v.Tags),
+      });
+    }
     if (v.State !== "available") continue;
     items.push({
       kind: "Unattached EBS volume", account, region, resourceId: v.VolumeId!, name: nameOf(v.Tags),

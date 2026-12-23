@@ -18,6 +18,8 @@ const GROUPS: { title: string; items: Item[] }[] = [
     { href: "/kubernetes", label: "Kubernetes", ico: "⎈", desc: "EKS cost per cluster" },
   ] },
   { title: "Optimize", items: [
+    { href: "/actions", label: "Action Center", ico: "▶", desc: "All savings and fixes: assign, track, run" },
+    { href: "/planner", label: "Savings Plan planner", ico: "◬", desc: "What-if: commitment vs savings" },
     { href: "/recommendations", label: "Recommendations", ico: "✦", desc: "Rightsizing, idle, Graviton, commitments" },
     { href: "/waste", label: "Waste scan", ico: "♻", desc: "Idle volumes, IPs, snapshots, load balancers" },
     { href: "/commitments", label: "Commitments", ico: "◑", desc: "Savings Plans and RI coverage, ESR" },

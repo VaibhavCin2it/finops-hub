@@ -49,6 +49,13 @@ Then, once each:
 - **Billing → Cost allocation tags**: activate `CostCentre` (and your other mandatory tags, plus `eks:cluster-name` if you run EKS).
 - Allocation, chargeback, commitments, Kubernetes, FOCUS and region / tag views fill in within 24 hours (the detailed export starts with the current month; ask AWS Support to backfill earlier months if you need them).
 
+## v6: Action Center, more actions, Savings Plan planner
+
+- **Action Center** (`/actions`): every opportunity in one list (waste, rightsizing, Graviton, gp2→gp3, commitments, non-prod scheduling, missing tags, accounts without a budget, open anomalies). Filter, search, sort, select many, set status (Open, In progress, Done, Dismissed), owner and note, export CSV. Realized savings add up as items are done; an activity log records status changes and actions.
+  Shared with the team after the hub stack update (it adds the private bucket `finops-hub-state-<account>`) and with `FINOPS_ACTIONS_PASSWORD` set; otherwise changes stay in your browser.
+- **New opt-in actions** (same safety: dry run, actions password, typed confirmation): move gp2 volumes to gp3 at the same baseline performance (`MODIFY`), add missing mandatory tags without overwriting existing ones (`TAG`), create a monthly AWS Budget with 80% actual / 100% forecast email alerts (`CREATE`). Update stacks with `EnableActions=true` to allow them.
+- **Savings Plan planner** (`/planner`): drag the hourly commitment and discount to see coverage, utilisation, net saving and how much to buy, with conservative and best-value presets, from the last 60 days of eligible EC2, Fargate and Lambda usage.
+
 ## v5: top navigation, billing centres, AI costs
 
 - **Top navigation** with grouped menus (Inform, Optimize, Operate, Admin) and **Ctrl K search** across pages, accounts and actions.

@@ -4,7 +4,7 @@ import { getCosts, accountName } from "./costs";
 import { allocationRows, commitmentRows, commitmentMetrics } from "./detail";
 import { allocate } from "./allocation";
 import { detectAnomalies, forecastAccuracy } from "./anomalies";
-import { wasteScan } from "./optimize";
+import { wasteScan, IDLE_KINDS } from "./optimize";
 import { tagScan } from "./governance";
 import { analyse } from "./analytics";
 import { within } from "./within";
@@ -31,7 +31,7 @@ export async function scorecard(opts: { demo?: boolean; force?: boolean } = {}):
   const fa = forecastAccuracy(costs.daily);
   const tagRate = tags && tags.resources.length ? tags.resources.filter((r) => !r.missing.length).length / tags.resources.length : null;
   const wasteOk = waste && !(waste.errors.length && !waste.items.length);
-  const wasteMonthly = wasteOk ? waste.items.reduce((s, w) => s + w.monthly, 0) : null;
+  const wasteMonthly = wasteOk ? waste.items.filter((w) => IDLE_KINDS.includes(w.kind)).reduce((s, w) => s + w.monthly, 0) : null;
   const spend = a.totals.forecast || a.totals.last;
   const wastePct = wasteMonthly != null && spend ? wasteMonthly / spend : null;
   const open = detectAnomalies(costs.dailySvc, (id) => accountName(costs, id)).filter((x) => x.open).length;

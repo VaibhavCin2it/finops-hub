@@ -17,6 +17,8 @@ export function waste(): WasteScan {
     { kind: "Old snapshot", account: P, region: "eu-west-1", resourceId: `snap-0${hex(r, 16)}`, name: "pre-upgrade-db", detail: "800 GiB from vol-0a1b2c3d", monthly: 40, ageDays: 402, action: "deleteSnapshot", tags: {} },
     { kind: "Old snapshot", account: S, region: "eu-west-1", resourceId: `snap-0${hex(r, 16)}`, name: "", detail: "100 GiB from deleted volume", monthly: 5, ageDays: 155, action: "deleteSnapshot", tags: {} },
     { kind: "Long-stopped instance", account: X, region: "af-south-1", resourceId: `i-0${hex(r, 16)}`, name: "poc-graphdb", detail: "r6i.xlarge, stopped 47 days; EBS still billed", monthly: 24, ageDays: 47, action: null, tags: { Environment: "sandbox" } },
+    { kind: "gp2 volume (move to gp3)", account: P, region: "eu-west-1", resourceId: `vol-0${hex(r, 16)}`, name: "orders-db-data", detail: "1000 GiB gp2 → gp3 at 3000 IOPS / 250 MiB/s (same baseline, no downtime)", monthly: 15, ageDays: 400, action: "modifyVolumeGp3", tags: { Environment: "prod" } },
+    { kind: "gp2 volume (move to gp3)", account: D, region: "eu-west-1", resourceId: `vol-0${hex(r, 16)}`, name: "airflow-root", detail: "300 GiB gp2 → gp3 at 3000 IOPS / 250 MiB/s (same baseline, no downtime)", monthly: 1.2, ageDays: 210, action: "modifyVolumeGp3", tags: {} },
     { kind: "Idle load balancer", account: S, region: "eu-west-1", resourceId: "staging-legacy-alb", name: "staging-legacy-alb", detail: "application load balancer with no registered targets", monthly: 16.43, ageDays: 300, action: null, tags: {} },
   ];
   for (const i of items) if (i.ageDays === null && i.kind !== "Unused Elastic IP") i.ageDays = 30;

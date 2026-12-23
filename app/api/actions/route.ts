@@ -17,6 +17,7 @@ export async function POST(request: Request) {
     kind: body.kind as ActionRequest["kind"], account: String(body.account ?? ""), region: String(body.region ?? ""),
     resourceId: String(body.resourceId ?? ""), password: String(body.password ?? ""), confirm: String(body.confirm ?? ""),
     dryRunOnly: body.dryRunOnly !== false,
+    params: body.params && typeof body.params === "object" ? Object.fromEntries(Object.entries(body.params).slice(0, 10).map(([k, v]) => [String(k).slice(0, 64), String(v).slice(0, 2000)])) : undefined,
   });
   return Response.json(r, { status: r.ok ? 200 : 400, headers: { "cache-control": "no-store" } });
 }
