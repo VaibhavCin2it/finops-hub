@@ -68,6 +68,10 @@ The starting Customer grouping of the 12 accounts is a guess from the account na
 
 ## Multiple AWS accounts (AWS accounts and Accounts & onboarding pages)
 
+**Connect one account:** in that account's CloudShell (us-east-1) run
+`curl -sO https://raw.githubusercontent.com/VaibhavCin2it/finops-hub/main/infra/onboard-account.sh && bash onboard-account.sh <ACCOUNT_ID>`.
+Step-by-step guide and troubleshooting: [docs/ONBOARDING.md](docs/ONBOARDING.md). `HubAccountId` is always `854669817054`.
+
 All accounts are listed in `finops.config.json` under `accounts` (name, owner, budget). The app also finds them by itself:
 
 1. **Update the hub stack** (account 854669817054) with the latest `infra/finops-billing-source.yaml`. It adds `organizations:DescribeOrganization`, so the hub learns your organization and its management account.

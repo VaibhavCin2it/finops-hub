@@ -47,13 +47,8 @@ export default async function Admin({ searchParams }: PageProps) {
   ].join("\n");
 
   const accountCmd = (acct: string, name: string) => [
-    `# 1. Sign in to AWS account ${acct} (${name}) as an administrator, open CloudShell, region us-east-1`,
-    `# 2. Check you are in the right account (must print ${acct}):`,
-    `aws sts get-caller-identity --query Account --output text`,
-    `# 3. Connect it: its own costs + scans. HubAccountId stays ${hub} (the hub), not ${acct}.`,
-    `curl -sO ${RAW}/infra/finops-billing-source.yaml`,
-    `aws cloudformation deploy --region us-east-1 --stack-name finops-billing-source --template-file finops-billing-source.yaml \\`,
-    `  --capabilities CAPABILITY_NAMED_IAM --parameter-overrides HubAccountId=${hub}`,
+    `# AWS console: sign in to account ${acct} (${name}) as an administrator, open CloudShell (region us-east-1), paste:`,
+    `curl -sO ${RAW}/infra/onboard-account.sh && bash onboard-account.sh ${acct}`,
   ].join("\n");
 
   const findMgmtCmd = [
@@ -114,9 +109,10 @@ export default async function Admin({ searchParams }: PageProps) {
               <Cmd text={stackSetCmd} />
             </li>
             <li>
-              <h3>No access to the management account? Connect accounts one by one</h3>
-              <p className="small muted">Open an account in the list below and copy its command: it adds that account&apos;s own bill export (its own costs) and the scan role. Run it once per account. Do not also run the scan-role-only stack in the same account: both create FinOpsAthenaRole, so the second one fails with “already exists”. Scans only, without costs:</p>
-              <Cmd text={memberCmd} />
+              <h3>Connect accounts one by one (recommended)</h3>
+              <p className="small muted">In the list below, open <b>Connect this account</b> next to an account and paste its two lines into that account&apos;s CloudShell. The script checks you are in the right account, uses the hub ID for you, clears failed leftovers, deploys, and confirms the role trusts the hub. Safe to run again. <a href={`${REPO}/blob/main/docs/ONBOARDING.md`}>Full guide</a>.</p>
+              <Cmd text={accountCmd("<account id>", "account to connect")} />
+              <details className="small"><summary>Scans only, without costs (advanced)</summary><p className="muted">Do not use in an account that already has the finops-billing-source stack: both create FinOpsAthenaRole.</p><Cmd text={memberCmd} /></details>
             </li>
           </ol>
         </Card>
