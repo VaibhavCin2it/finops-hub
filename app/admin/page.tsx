@@ -17,7 +17,8 @@ export default async function Admin({ searchParams }: PageProps) {
   const hub = reg.hub ?? "<hub account id>";
   const mgmt = reg.org.managementAccountId;
   const mgmtRow = reg.rows.find((r) => r.id === mgmt);
-  const orgExport = reg.sources.some((s) => s.scope === "organization");
+  const orgExport = reg.orgExport === "live" || (reg.orgExport === undefined && reg.sources.some((s) => s.scope === "organization"));
+  const orgPending = reg.orgExport === "pending";
   // Accounts that already have FinOpsAthenaRole from their own billing stack: the StackSet must skip them.
   const withOwnRole = reg.rows.filter((r) => r.billing.via === "Own export" && r.id !== mgmt).map((r) => r.id);
   if (!withOwnRole.includes(hub) && hub !== mgmt && /^\d{12}$/.test(hub)) withOwnRole.push(hub);
@@ -40,6 +41,7 @@ export default async function Admin({ searchParams }: PageProps) {
     `# CloudShell in the management account${mgmt ? ` ${mgmt}` : ""}, region us-east-1`,
     `curl -sO ${RAW}/infra/finops-member-role.yaml`,
     `aws cloudformation activate-organizations-access`,
+    `aws cloudformation describe-stack-set --region us-east-1 --stack-set-name finops-hub-member-role >/dev/null 2>&1 || \\`,
     `aws cloudformation create-stack-set --region us-east-1 --stack-set-name finops-hub-member-role \\`,
     `  --template-body file://finops-member-role.yaml --capabilities CAPABILITY_NAMED_IAM \\`,
     `  --permission-model SERVICE_MANAGED --auto-deployment Enabled=true,RetainStacksOnAccountRemoval=false \\`,
@@ -50,6 +52,8 @@ export default async function Admin({ searchParams }: PageProps) {
       ? `  --deployment-targets OrganizationalUnitIds=$ROOT,Accounts=${withOwnRole.join(",")},AccountFilterType=DIFFERENCE \\`
       : `  --deployment-targets OrganizationalUnitIds=$ROOT \\`,
     `  --operation-preferences MaxConcurrentPercentage=100,FailureTolerancePercentage=100`,
+    `# Progress (about 3-5 minutes): every account should reach CURRENT`,
+    `aws cloudformation list-stack-instances --region us-east-1 --stack-set-name finops-hub-member-role --query 'Summaries[].[Account,Status,StatusReason]' --output table`,
   ].join("\n");
 
   const accountCmd = (acct: string, name: string) => [
@@ -83,10 +87,17 @@ export default async function Admin({ searchParams }: PageProps) {
         )}
         <div className="tiles">
           <Tile hero label="Organization" value={reg.org.orgId ?? "Not detected"} sub={reg.org.describeError ?? (mgmt ? `Management account ${mgmtRow?.name ?? ""} ${mgmt}` : "")} />
-          <Tile label="Organization cost export" value={orgExport ? "Connected" : "Not yet"} tone={orgExport ? "good" : "warn"} sub={orgExport ? "Covers every member account" : "Step 2"} />
+          <Tile label="Organization cost export" value={orgExport ? "Connected" : orgPending ? "Set up" : "Not yet"} tone={orgExport || orgPending ? "good" : "warn"} sub={orgExport ? "Covers every member account" : orgPending ? "First data within 24 hours; then every account's costs appear" : "Step 2"} />
           <Tile label="Accounts listed from AWS" value={reg.org.accounts.length || "-"} sub={reg.org.listError ?? (reg.org.accounts.length ? "Names and emails come from AWS Organizations" : "")} />
           <Tile label="Accounts without scan role" value={missingRole.length} tone={missingRole.length ? "warn" : "good"} sub={missingRole.length ? "Step 3" : "All connected"} />
         </div>
+
+        {mgmt && mgmtRow?.role.state === "ok" && missingRole.length > 0 && (
+          <Notice tone="warn" title={`One step left: connect the other ${missingRole.length} account${missingRole.length > 1 ? "s" : ""} in one go`}>
+            Sign in to the management account {mgmtRow.name} ({mgmt}), open CloudShell (us-east-1) and paste this. It puts the read-only scan role into every member account that does not have it yet, and into accounts added later. Their costs come from the organization export.
+            <Cmd text={stackSetCmd} />
+          </Notice>
+        )}
 
         {outdated.map((h) => (
           <Notice key={h.accountId} tone="bad" title={`${h.name} (${h.accountId}) has an out-of-date FinOps stack: data is missing`}>
@@ -135,7 +146,7 @@ export default async function Admin({ searchParams }: PageProps) {
               <Cmd text={billingCmd(hub)} />
             </li>
             <li>
-              <h3>Organization-wide cost data (management account) {orgExport && <span className="pill good">done</span>}</h3>
+              <h3>Organization-wide cost data (management account) {orgExport && <span className="pill good">done</span>}{orgPending && <span className="pill">set up, data arriving</span>}</h3>
               <p className="small muted">
                 The management account&apos;s bill export includes every member account, so one stack connects the cost data of all {reg.rows.length} accounts
                 and lists their names and owner emails. {mgmt ? <>Your management account is <b>{mgmtRow?.name ?? mgmt}</b> ({mgmt}).</> : "Finish step 1 to see which account that is."} The first data arrives within 24 hours; until then the hub keeps using the existing exports.

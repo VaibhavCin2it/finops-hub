@@ -2,7 +2,7 @@ import "server-only";
 import { config } from "./config";
 import { getCosts, type CostData } from "./costs";
 import { analyse } from "./analytics";
-import { billingSources, knownAccounts, roleCheck, hasBillExport, hubAccount, errText, type RoleCheck } from "./aws";
+import { billingSources, knownAccounts, roleCheck, hasBillExport, hubAccount, mgmtHasData, errText, type RoleCheck } from "./aws";
 import { orgInfo, maskEmail, showFullEmails, type OrgInfo } from "./org";
 import { within } from "./within";
 import { DEMO_ACCOUNTS } from "./demo";
@@ -17,7 +17,7 @@ export type RegistryRow = {
   isHub: boolean; isManagement: boolean; inOrg: boolean;
   mtd: number; forecast: number; last: number; budget: number | null; trend: number[]; topService?: string;
 };
-export type Registry = { rows: RegistryRow[]; org: OrgInfo; hub?: string; sources: { accountId: string; name: string; scope: string }[]; fullEmails: boolean; data: CostData; error?: string };
+export type Registry = { orgExport?: "live" | "pending" | "none"; rows: RegistryRow[]; org: OrgInfo; hub?: string; sources: { accountId: string; name: string; scope: string }[]; fullEmails: boolean; data: CostData; error?: string };
 
 const toCheck = (c: RoleCheck | null | undefined): Check => (c == null ? "unknown" : c.ok ? "ok" : "missing");
 
@@ -47,19 +47,23 @@ export async function accountRegistry(opts: { demo?: boolean; force?: boolean } 
       };
     });
     const orgAccounts = rows.map((r) => ({ id: r.id, name: r.name, email: r.email, status: "ACTIVE", joined: r.joined }));
-    return { rows, org: { orgId: "o-demo12345", managementAccountId: "100000000001", accounts: orgAccounts }, hub: "100000000001", sources: [{ accountId: "100000000001", name: "Organization (management account)", scope: "organization" }], fullEmails: false, data };
+    return { rows, org: { orgId: "o-demo12345", managementAccountId: "100000000001", accounts: orgAccounts }, hub: "100000000001", sources: [{ accountId: "100000000001", name: "Organization (management account)", scope: "organization" }], fullEmails: false, data, orgExport: "live" };
   }
 
   let error: string | undefined;
   const [org, sources, ids, hub] = await Promise.all([
     within(orgInfo(opts.force), 8000).then((o) => o ?? { accounts: [], describeError: "Organization lookup timed out; refresh in a minute." }),
-    within(billingSources(), 15000).then((s) => s ?? []).catch((e) => { error = errText(e); return []; }),
+    within(billingSources(opts.force), 15000).then((s) => s ?? []).catch((e) => { error = errText(e); return []; }),
     knownAccounts().catch(() => [] as string[]),
     hubAccount().catch(() => undefined),
   ]);
   for (const id of data.monthly.map((r) => r.account)) if (!ids.includes(id)) ids.push(id);
 
   const orgById = new Map(org.accounts.map((x) => [x.id, x]));
+  const mgmtId = org.managementAccountId;
+  const mgmtExport = mgmtId ? await within(hasBillExport(mgmtId, opts.force), 8000) : undefined;
+  const mgmtLive = mgmtId && mgmtExport?.ok ? !!(await within(mgmtHasData(mgmtId), 12000)) : false;
+  const orgExport: Registry["orgExport"] = mgmtLive ? "live" : mgmtExport?.ok ? "pending" : "none";
   const orgSource = sources.find((s) => s.scope === "organization");
   const sourceOf = new Map<string, string>();
   for (const s of data.sources) for (const acct of s.accounts ?? []) sourceOf.set(acct, s.accountId);
@@ -79,6 +83,7 @@ export async function accountRegistry(opts: { demo?: boolean; force?: boolean } 
     let billing: RegistryRow["billing"];
     if (src) billing = { state: "ok", via: src === id ? "Own export" : orgSource && src === orgSource.accountId ? "Organization export" : `Export in ${config.accounts[src]?.name ?? src}` };
     else if (bill?.ok) billing = { state: "ok", via: "Own export", note: "Export set up; data arrives within 24 hours" };
+    else if (orgExport === "pending" && inOrg) billing = { state: "unknown", via: "Organization export", note: "The management account's export is set up; its first data (covering this account) arrives within 24 hours" };
     else if (orgSource && inOrg) billing = { state: "ok", via: "Organization export", note: "No spend this period" };
     else billing = { state: "missing", note: bill?.error ?? "Not checked yet" };
     return {
@@ -92,5 +97,5 @@ export async function accountRegistry(opts: { demo?: boolean; force?: boolean } 
     };
   }).filter((r) => !config.accounts[r.id]?.hidden);
   rows.sort((x, y) => y.mtd - x.mtd || x.name.localeCompare(y.name));
-  return { rows, org, hub, sources, fullEmails, data, error };
+  return { rows, org, hub, sources, fullEmails, data, error, orgExport };
 }

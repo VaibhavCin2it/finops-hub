@@ -113,7 +113,7 @@ export function billingSources(force = false): Promise<Source[]> {
 }
 
 /** The management account export only counts once it has delivered this month's data. */
-function mgmtHasData(mgmt: string): Promise<boolean> {
+export function mgmtHasData(mgmt: string): Promise<boolean> {
   return memo(`mgmt-data:${mgmt}`, 60 * 60_000, async () => {
     try {
       const { query, SUMMARY_TABLE, monthBack } = await import("./athena");
