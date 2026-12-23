@@ -51,7 +51,7 @@ export function analyse(data: CostData) {
       const servicesNow = groupBy(data.monthly.filter((r) => r.account === id && r.month === thisMonth && chargeGroup(r.type) !== "Tax" && chargeGroup(r.type) !== "Credits & discounts"), (r) => r.service);
       const servicesLast = groupBy(data.monthly.filter((r) => r.account === id && r.month === lastMonth && chargeGroup(r.type) !== "Tax" && chargeGroup(r.type) !== "Credits & discounts"), (r) => r.service);
       return {
-        id, name: s.name ?? data.billNames[id] ?? id, owner: s.owner ?? null, budget, mtd, last, forecast, status,
+        id, name: s.name ?? data.billNames[id] ?? id, owner: s.owner ?? null, github: s.github ?? [], budget, mtd, last, forecast, status,
         mom: last ? (forecast - last) / last : null,
         trend,
         services: Object.entries(servicesNow).map(([service, cost]) => ({ service, cost, last: servicesLast[service] ?? 0 })).sort((a, b) => b.cost - a.cost),
