@@ -3,6 +3,7 @@
   "athenaRegion": "us-east-1",
   "monthsToShow": 6,
   "cacheMinutes": 60,
+  "dashboardUrl": "https://finops-hub.amplify.app",
   "accounts": {
     "854669817054": {
       "name": "WCG",
@@ -11,5 +12,90 @@
       "github": []
     }
   },
-  "dashboardUrl": "https://finops-hub.amplify.app"
+  "scanAccounts": [],
+  "scanRegions": [],
+  "allocation": {
+    "tagKey": "CostCentre",
+    "sharedCosts": [
+      {
+        "name": "AWS Support",
+        "services": [
+          "AWSSupportBusiness",
+          "AWSSupportEnterprise",
+          "AWSSupport",
+          "AWSDeveloperSupport"
+        ],
+        "method": "proportional"
+      },
+      {
+        "name": "Shared networking",
+        "services": [
+          "AmazonVPC",
+          "AWSDataTransfer"
+        ],
+        "method": "proportional"
+      }
+    ]
+  },
+  "costCentres": {
+    "CC-100": {
+      "name": "Platform",
+      "glAccount": "6100",
+      "companyCode": "1000",
+      "owner": "",
+      "monthlyBudget": null
+    },
+    "CC-200": {
+      "name": "Product",
+      "glAccount": "6200",
+      "companyCode": "1000",
+      "owner": "",
+      "monthlyBudget": null
+    }
+  },
+  "defaultGlAccount": "6999",
+  "defaultCompanyCode": "1000",
+  "clearingGlAccount": "2100",
+  "mandatoryTags": [
+    "CostCentre",
+    "Owner",
+    "Environment",
+    "Application",
+    "Project"
+  ],
+  "environmentTag": "Environment",
+  "nonProdValues": [
+    "dev",
+    "development",
+    "test",
+    "qa",
+    "staging",
+    "sandbox",
+    "nonprod"
+  ],
+  "scheduleTag": "Schedule",
+  "scheduleValue": "office-hours",
+  "unitMetrics": [
+    {
+      "name": "Orders",
+      "unit": "order",
+      "accounts": [],
+      "services": [],
+      "volumes": {}
+    }
+  ],
+  "kpiTargets": {
+    "allocationCoverage": 0.8,
+    "tagCompliance": 0.9,
+    "forecastAccuracy": 0.95,
+    "commitmentCoverageMin": 0.7,
+    "commitmentCoverageMax": 0.85,
+    "commitmentUtilisation": 0.95,
+    "effectiveSavingsRate": 0.15,
+    "wastePct": 0.1,
+    "openAnomalies": 0
+  },
+  "actions": {
+    "enabled": false
+  }
 }

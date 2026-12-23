@@ -43,7 +43,10 @@ export function analyse(data: CostData) {
       const last = sum((r) => r.account === id && r.month === lastMonth);
       const days = data.daily.filter((d) => d.account === id).sort((a, b) => a.day.localeCompare(b.day));
       const last7 = days.slice(-7);
-      const avg7 = last7.length ? last7.reduce((t, d) => t + d.cost, 0) / last7.length : mtd / elapsed;
+      // Daily data excludes tax and fees; scale the run rate so the forecast covers the whole bill like month to date does.
+      const dailyMtd = days.filter((d) => d.day.startsWith(thisMonth)).reduce((t, d) => t + d.cost, 0);
+      const k = dailyMtd > 0 && mtd > 0 ? mtd / dailyMtd : 1;
+      const avg7 = last7.length ? (last7.reduce((t, d) => t + d.cost, 0) / last7.length) * k : mtd / elapsed;
       const forecast = mtd + avg7 * remaining;
       const budget = s.monthlyBudget ?? null;
       const status: Status = !budget ? "No budget" : mtd > budget ? "Over budget" : forecast > budget ? "At risk" : "On track";

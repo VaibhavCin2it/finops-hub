@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   // Leave FINOPS_DASHBOARD_PASSWORD unset in Amplify for a public dashboard.
   env: {
     FINOPS_DASHBOARD_PASSWORD: process.env.FINOPS_DASHBOARD_PASSWORD ?? "",
+    // Opt-in actions password (server-only; used by lib/actions.ts). Unset = actions stay off.
+    FINOPS_ACTIONS_PASSWORD: process.env.FINOPS_ACTIONS_PASSWORD ?? "",
   },
 };
 

@@ -1,87 +1,91 @@
 # FinOps Hub for the new AWS Amplify
 
-A low-cost FinOps dashboard for your AWS accounts, deployed on the new AWS Amplify from GitHub.
+A low-cost FinOps platform for your AWS accounts: 16 dashboards covering the whole FinOps lifecycle,
+deployed on the new AWS Amplify from GitHub. No database and no servers to run; your billing data never leaves your account.
 
-- **App**: one Next.js page, server-rendered on Amplify. No database, no backend to manage.
-- **Cost data**: your AWS bill (CUR 2.0 export in S3), read with Amazon Athena, cached for 60 minutes.
-- **Shows**:
-  - KPI cards: month to date, month-end forecast, last month, budget use, accounts over or at risk, credits
-  - Daily spend for 60 days with a 7-day average and automatic spike detection
-  - Monthly spend stacked by top services (6 months)
-  - Top services with change vs last month, and spend by charge type (usage, commitments, tax, credits)
-  - Accounts table with forecast, change, budget bar, status (On track / At risk / Over budget) and sparkline
-  - Account drill-down by service, CSV download, and a demo mode (`/?demo=1`)
-- **Settings**: names, owners and budgets in `finops.config.json` (edit it on GitHub; Amplify redeploys).
-- **Access**: public by default. Set `FINOPS_DASHBOARD_PASSWORD` to require a password.
+| Inform | Optimize | Operate |
+| --- | --- | --- |
+| **Overview**: month to date, forecast, 30-day run rate, savings available, "needs attention" list | **Recommendations**: Cost Optimization Hub (rightsize, idle, Graviton, Savings Plans, RIs) + Compute Optimizer | **Tag governance**: every resource checked for the mandatory tags; tag policy, SCP and Cloud Custodian files |
+| **Cost Explorer**: any dimension, tag or cost centre, daily or monthly, unblended or amortized | **Waste scan**: unattached volumes, unused IPs, old snapshots, long-stopped instances, idle load balancers, all regions | **KPI scorecard**: allocation, tag compliance, forecast accuracy, coverage, utilisation, ESR, waste, anomalies vs targets |
+| **Allocation & showback**: cost-centre tag, shared-cost pools (even / proportional / fixed %), untagged spend | **Commitments**: SP / RI utilisation and coverage gauges, effective savings rate, what to buy next | **Unit economics**: cost per order / customer / transaction |
+| **Chargeback**: balanced ERP journal (cost centre → GL), CSV and Excel | **Non-prod scheduling**: office-hours stop/start for instances tagged non-production | **FOCUS 1.0** data view and CSV |
+| **Budgets**: forecast with 80% interval, account / cost-centre / AWS Budgets | **Opt-in actions**: dry run first, password, typed confirmation, snapshot before delete | **Reports & alerts**: monthly Excel pack, Slack / Teams / webhook digest, GitHub issues |
+| **Anomalies**: per-service detection + AWS ML anomaly emails; **Kubernetes**: EKS cost per cluster | | |
 
-## Deploy (all in the browser)
+Every page has a demo mode (`?demo=1`, or **View demo**).
 
-### 1. Put the code on GitHub
-github.com/new → name `finops-hub` → Private or Public → Create repository → **uploading an existing file** →
-drag in everything inside the unzipped folder → **Commit changes**.
+## Costs
+- Amplify hosting: within the free tier for a small team, then a few dollars a month.
+- Athena: $5 per TB scanned, 10 MB minimum per query; the bill tables are small, so cents per month. Capped at 1 GB per query.
+- Data Exports, Cost Optimization Hub, Compute Optimizer, Budgets (read), Anomaly Detection: free. No Cost Explorer API calls.
 
-### 2. Turn on the bill export (AWS console, region us-east-1)
-Fastest: open CloudShell, choose **Actions → Upload file**, upload `infra/finops-billing-source.yaml`, then run:
+## Deploy (first time)
+1. **GitHub**: put this repository on GitHub (fork or upload).
+2. **Bill exports + role** (AWS console, region us-east-1, CloudShell):
+   ```bash
+   curl -sO https://raw.githubusercontent.com/<you>/finops-hub/main/infra/finops-billing-source.yaml
+   aws cloudformation deploy --region us-east-1 --template-file finops-billing-source.yaml \
+     --stack-name finops-billing-source --capabilities CAPABILITY_NAMED_IAM \
+     --parameter-overrides HubAccountId=$(aws sts get-caller-identity --query Account --output text)
+   ```
+3. **Amplify**: AWS Amplify → Create new app → GitHub → this repository, branch `main` → Create and deploy.
+4. **Give the app its role** (CloudShell):
+   ```bash
+   aws amplifygen3 env edit --app finops-hub --env production \
+     --role-arn arn:aws:iam::<account-id>:role/FinOpsHubComputeRole --role-permissions-mode full
+   ```
+   Then redeploy. AWS delivers the first bill data within 24 hours.
+
+## Upgrade an existing install to v4
+Run in CloudShell (us-east-1). It adds the detailed export (tags, regions, commitments), the `cur2_detail` table and read access for the new pages. Existing data and settings are kept.
 ```bash
+curl -sO https://raw.githubusercontent.com/<you>/finops-hub/main/infra/finops-billing-source.yaml
 aws cloudformation deploy --region us-east-1 --template-file finops-billing-source.yaml \
   --stack-name finops-billing-source --capabilities CAPABILITY_NAMED_IAM \
   --parameter-overrides HubAccountId=$(aws sts get-caller-identity --query Account --output text)
 ```
-Or in the console:
-CloudFormation → Create stack → With new resources → Upload a template file → `infra/finops-billing-source.yaml`
-→ stack name `finops-billing-source`, **HubAccountId** = this account's 12-digit ID → Next → Next →
-tick the IAM acknowledgement → Submit → wait for CREATE_COMPLETE.
-Open the stack's **Outputs** tab and copy **AmplifyEnvironmentRoleArn**.
+Then, once each:
+- **Billing → Cost Optimization Hub → Enable**, and **Compute Optimizer → Opt in** (free).
+- **Billing → Cost allocation tags**: activate `CostCentre` (and your other mandatory tags, plus `eks:cluster-name` if you run EKS).
+- Allocation, chargeback, commitments, Kubernetes, FOCUS and region / tag views fill in within 24 hours (the detailed export starts with the current month; ask AWS Support to backfill earlier months if you need them).
 
-### 3. Create the Amplify app
-AWS Amplify → Create new app → GitHub → allow access → repository `finops-hub`, production branch `main`.
-Keep the app name `finops-hub`. Check the settings Amplify read from `amplify.jsonc`:
-install `npm ci`, build `npx @aws-amplifygen3/adapter-nextjs`, output directory `.amplify`.
-Optional: add environment variable `FINOPS_DASHBOARD_PASSWORD`. → **Create and deploy**.
-
-### 4. Give the app its AWS role (AWS CloudShell, one command)
-Open CloudShell (the `>_` icon in the console's top bar) in the same region as the Amplify app and run:
-```bash
-aws amplifygen3 env edit --app finops-hub --env production \
-  --role-arn <AmplifyEnvironmentRoleArn from step 2> --role-permissions-mode full
-```
-Then redeploy: Amplify console → your app → redeploy the latest deployment, or commit any small change on GitHub.
-
-### 5. Open your URL
-Amplify shows the production URL on the app page. AWS delivers the first bill data within 24 hours of step 2;
-until then the page says "No cost data yet". Use **Refresh now** to skip the 60-minute cache.
-
-## Troubleshooting
-| Message on the page | Fix |
+## Settings (`finops.config.json`, edit on GitHub; Amplify redeploys)
+| Key | What it does |
 | --- | --- |
-| `Region is missing` / `Could not load credentials` | Step 4 not done, or not redeployed after it |
-| `AccessDenied ... sts:AssumeRole` | Step 2 stack missing, wrong HubAccountId, or step 4 used another role |
-| `Athena FAILED` / "No cost data yet" | First export not delivered yet: wait up to 24 hours |
-| CloudShell: `aws: error: argument command: Invalid choice` | CLI too old; update it, then retry step 4 (see below) |
+| `accounts` | Names, owners, monthly budgets and GitHub handles per account |
+| `allocation.tagKey`, `allocation.sharedCosts` | The cost-centre tag, and shared pools split `even`, `proportional` or `fixed` |
+| `costCentres` | Name, GL account, company code, owner and budget per cost centre; `defaultGlAccount`, `clearingGlAccount` for the journal |
+| `mandatoryTags`, `environmentTag`, `nonProdValues` | Tag governance and which environments count as non-production |
+| `scheduleTag`, `scheduleValue` | Instances tagged `Schedule = office-hours` are stopped at night |
+| `unitMetrics` | Business volumes per month for unit economics |
+| `kpiTargets` | Targets on the KPI scorecard |
+| `scanAccounts`, `scanRegions` | Extra member accounts (deploy `infra/finops-member-role.yaml` in each) and regions to scan (empty = regions in the bill) |
+| `actions.enabled` | Opt-in actions (see below) |
 
-Update the AWS CLI in CloudShell:
-```bash
-curl -s "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o awscliv2.zip && unzip -qo awscliv2.zip && sudo ./aws/install --update
-```
-
-## More payer accounts
-Deploy `infra/finops-billing-source.yaml` in each other payer account (us-east-1) with HubAccountId = the account
-that hosts Amplify, then list them in `finops.config.json`:
-```json
-"billingSources": [
-  { "accountId": "111111111111", "name": "Main organization" },
-  { "accountId": "222222222222", "name": "Second organization" }
-]
-```
+## Opt-in actions (off by default)
+Three switches must all be on: the stack parameter `EnableActions=true` (adds the write policy), `"actions": { "enabled": true }` in the config,
+and an Amplify environment variable `FINOPS_ACTIONS_PASSWORD` (12+ characters, then redeploy). Every action runs as an EC2 dry run first,
+needs the actions password and a typed confirmation (`DELETE`, `STOP`, `START`), snapshots a volume before deleting it, and can only stop
+instances whose `Environment` tag is a non-production value (IAM enforces the same rule). Actions are logged in CloudTrail.
 
 ## GitHub integration
-
-| What | How it works | Setup |
+| Workflow | When | What |
 | --- | --- | --- |
-| Auto-deploy | Amplify's Git connection deploys every push to `main` to production | Check once: `aws amplifygen3 env get --app finops-hub --env production --output json` shows `PUSH` under `DeploymentTriggerEvents`; if not: `aws amplifygen3 env edit --app finops-hub --env production --deploy-on-push enable` |
-| Build check | `.github/workflows/build-check.yml` runs type check + the Amplify build on every PR | Nothing: runs automatically |
-| Daily report | `.github/workflows/finops-daily-report.yml` posts spend, forecast, accounts, top services and spikes to the issue "FinOps daily cost report" every day at 05:17 UTC | Optional repo variable `FINOPS_URL`; secret `FINOPS_DASHBOARD_PASSWORD` if you set one |
-| Budget alerts | Same workflow opens "Budget alert: <account>" issues for accounts over budget or at risk, @mentions owners, closes them when back on track, and fails the run when over budget | Set `monthlyBudget` and `github` handles per account in `finops.config.json`; repo variable `FINOPS_FAIL_ON_OVER_BUDGET=false` to keep runs green |
-| PR cost estimates | Infracost comments the cost change of Terraform changes on pull requests | Install the Infracost GitHub App on your Terraform repos (this repo uses CloudFormation, which Infracost's GitHub Action page does not list) |
+| FinOps daily report | 05:17 UTC daily | Report issue, budget alert issues, Slack / Teams / webhook digest (secrets `FINOPS_SLACK_WEBHOOK_URL`, `FINOPS_TEAMS_WEBHOOK_URL`, `FINOPS_WEBHOOK_URL`) |
+| Non-prod schedule | Weekdays 07:00 / 19:00 SAST | Starts / stops scheduled non-prod instances (variable `FINOPS_SCHEDULE_ENABLED=true`, secret `FINOPS_ACTIONS_PASSWORD`) |
+| Monthly chargeback | 3rd of the month | Journal CSV + Excel pack as artifacts, issue for finance |
+| Build check | Every PR and push | Type check + the exact Amplify build |
 
-`/api/summary` returns the dashboard's numbers as JSON for any other automation.
+If you set `FINOPS_DASHBOARD_PASSWORD` on Amplify, add the same value as a repository secret so the workflows can read the app.
+
+## Access
+Public by default. Set `FINOPS_DASHBOARD_PASSWORD` in Amplify's environment variables (then redeploy) to require a password.
+
+## Troubleshooting
+| Message | Fix |
+| --- | --- |
+| `Could not load credentials` / `This app's AWS role could not be used` | Step 4 not done, or not redeployed after it |
+| `AccessDenied ... sts:AssumeRole` | Stack missing, wrong HubAccountId, or the Amplify env uses another role |
+| "Needs the detailed bill export" | Run the v4 upgrade command; data arrives within 24 hours |
+| "Turn on Cost Optimization Hub" | Enable it (and Compute Optimizer) in the Billing console |
+| CloudShell `Invalid choice` | Update the AWS CLI: `curl -s "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o a.zip && unzip -qo a.zip && sudo ./aws/install --update` |

@@ -1,0 +1,102 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  FinOps Hub member account role (v4). Deploy in each member account (any region; IAM is global) that you want
+  scanned for waste, tags, recommendations and non-prod scheduling. Then add the account ID to
+  "scanAccounts" in finops.config.json. Bill data still comes from the payer account's stack.
+
+Parameters:
+  HubAccountId:
+    Type: String
+    AllowedPattern: "^\\d{12}$"
+    Description: 12-digit ID of the AWS account that hosts the FinOps Hub Amplify app
+  EnableActions:
+    Type: String
+    AllowedValues: ["false", "true"]
+    Default: "false"
+    Description: Opt-in write actions (same as the payer stack). Leave false for read-only.
+  NonProdValues:
+    Type: CommaDelimitedList
+    Default: "dev,development,test,qa,staging,sandbox,nonprod"
+    Description: Environment tag values that count as non-production
+
+Conditions:
+  ActionsOn: !Equals [!Ref EnableActions, "true"]
+
+Resources:
+  FinOpsAthenaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: FinOpsAthenaRole
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub "arn:${AWS::Partition}:iam::${HubAccountId}:root"
+            Action: sts:AssumeRole
+            Condition:
+              ArnEquals:
+                aws:PrincipalArn: !Sub "arn:${AWS::Partition}:iam::${HubAccountId}:role/FinOpsHubComputeRole"
+      Policies:
+        - PolicyName: FinOpsReadOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - budgets:ViewBudget
+                  - cost-optimization-hub:ListRecommendations
+                  - cost-optimization-hub:GetRecommendation
+                  - cost-optimization-hub:ListRecommendationSummaries
+                  - cost-optimization-hub:ListEnrollmentStatuses
+                  - compute-optimizer:GetEC2InstanceRecommendations
+                  - compute-optimizer:GetEnrollmentStatus
+                  - compute-optimizer:GetRecommendationSummaries
+                  - cloudwatch:GetMetricData
+                  - ec2:DescribeRegions
+                  - ec2:DescribeVolumes
+                  - ec2:DescribeAddresses
+                  - ec2:DescribeSnapshots
+                  - ec2:DescribeImages
+                  - ec2:DescribeInstances
+                  - elasticloadbalancing:DescribeLoadBalancers
+                  - elasticloadbalancing:DescribeTargetGroups
+                  - elasticloadbalancing:DescribeTargetHealth
+                  - tag:GetResources
+                  - tag:GetTagKeys
+                Resource: "*"
+
+  FinOpsActionsPolicy:
+    Type: AWS::IAM::Policy
+    Condition: ActionsOn
+    Properties:
+      PolicyName: FinOpsActions
+      Roles: [!Ref FinOpsAthenaRole]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: ec2:CreateSnapshot
+            Resource:
+              - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:volume/*"
+              - !Sub "arn:${AWS::Partition}:ec2:*::snapshot/*"
+          - Effect: Allow
+            Action: ec2:CreateTags
+            Resource: !Sub "arn:${AWS::Partition}:ec2:*::snapshot/*"
+            Condition:
+              StringEquals:
+                ec2:CreateAction: CreateSnapshot
+          - Effect: Allow
+            Action: [ec2:DeleteVolume, ec2:DeleteSnapshot, ec2:ReleaseAddress]
+            Resource: "*"
+          - Effect: Allow
+            Action: [ec2:StopInstances, ec2:StartInstances]
+            Resource: !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
+            Condition:
+              StringEqualsIgnoreCase:
+                aws:ResourceTag/Environment: !Ref NonProdValues
+
+Outputs:
+  RoleArn:
+    Value: !GetAtt FinOpsAthenaRole.Arn

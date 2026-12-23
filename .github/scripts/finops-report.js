@@ -77,6 +77,45 @@ function alertBody(s, a) {
   ].join("\n");
 }
 
+function digestText(s) {
+  const t = s.totals;
+  const lines = [];
+  lines.push(`*FinOps daily digest ${s.generatedAt.slice(0, 10)}*${s.demo ? " (demo data)" : ""}`);
+  lines.push(`Month to date ${money(t.monthToDate)} · forecast ${money(t.forecast)} · last month ${money(t.lastMonth)} (${pct(t.changeVsLastMonth)})`);
+  const risky = s.accounts.filter((a) => a.status === "Over budget" || a.status === "At risk");
+  if (risky.length) lines.push(`Budgets: ${risky.map((a) => `${ICON[a.status]} ${a.name} ${money(a.forecast)} vs ${money(a.budget)}`).join("; ")}`);
+  if (s.anomalies?.length) lines.push(`Anomalies (7 days): ${s.anomalies.slice(0, 5).map((x) => `${x.day} ${x.service} +${money(x.impact)} (${x.account})`).join("; ")}`);
+  if (s.savings) lines.push(`Savings available: ${money(s.savings.monthly)}/month in ${s.savings.count} recommendations${s.waste ? `, plus ${money(s.waste.monthly)}/month of waste` : ""}`);
+  lines.push(`Dashboard: ${s.dashboardUrl}`);
+  return lines.join("\n");
+}
+
+async function postJson(core, name, url, body) {
+  try {
+    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) core.warning(`${name} webhook returned HTTP ${r.status}`);
+    else core.info(`Posted digest to ${name}`);
+  } catch (e) {
+    core.warning(`${name} webhook failed: ${e.message}`);
+  }
+}
+
+async function sendDigests(core, s) {
+  const text = digestText(s);
+  if (process.env.SLACK_WEBHOOK_URL) await postJson(core, "Slack", process.env.SLACK_WEBHOOK_URL, { text });
+  if (process.env.TEAMS_WEBHOOK_URL) {
+    await postJson(core, "Teams", process.env.TEAMS_WEBHOOK_URL, {
+      type: "message",
+      attachments: [{
+        contentType: "application/vnd.microsoft.card.adaptive",
+        content: { $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.4",
+          body: text.split("\n").map((l, i) => ({ type: "TextBlock", text: l.replace(/\*/g, ""), wrap: true, weight: i === 0 ? "Bolder" : "Default" })) },
+      }],
+    });
+  }
+  if (process.env.GENERIC_WEBHOOK_URL) await postJson(core, "Webhook", process.env.GENERIC_WEBHOOK_URL, { source: "finops-hub", text, summary: s });
+}
+
 module.exports = async ({ github, context, core }) => {
   const repo = context.repo;
   const base = (process.env.FINOPS_URL || "https://finops-hub.amplify.app").replace(/\/+$/, "");
@@ -93,8 +132,9 @@ module.exports = async ({ github, context, core }) => {
   const s = await res.json();
   const md = reportMarkdown(s);
 
-  // 1) Job summary (visible on the workflow run page)
+  // 1) Job summary (visible on the workflow run page) + Slack / Teams / webhook digest
   await core.summary.addRaw(md).write();
+  await sendDigests(core, s);
 
   // 2) One long-lived report issue: body = latest report, one comment per day = history
   await ensureLabel(github, repo, REPORT_LABEL, "1d76db", "Daily cost report from FinOps Hub");

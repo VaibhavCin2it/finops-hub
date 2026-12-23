@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  FinOps Hub billing source. Deploy ONCE per payer account (the AWS Organization management
+  FinOps Hub billing source (v4). Deploy ONCE per payer account (the AWS Organization management
   account, or each standalone account) in region us-east-1. Creates a CUR 2.0 data export to S3,
   an Athena table over it, a cost-capped Athena workgroup, and a read-only role for the hub.
   In the account that hosts the Amplify app it also creates FinOpsHubComputeRole, the role
@@ -12,8 +12,28 @@ Parameters:
     AllowedPattern: "^\\d{12}$"
     Description: 12-digit ID of the AWS account that hosts the FinOps Hub Amplify app (this account, if you use one account)
 
+  EnableActions:
+    Type: String
+    AllowedValues: ["false", "true"]
+    Default: "false"
+    Description: >
+      Opt-in write actions (snapshot+delete unattached volumes, release unused Elastic IPs, delete old snapshots,
+      stop/start instances tagged Environment = a non-production value). Leave false for read-only.
+  NonProdValues:
+    Type: CommaDelimitedList
+    Default: "dev,development,test,qa,staging,sandbox,nonprod"
+    Description: Environment tag values that count as non-production (only these instances can be stopped/started)
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: >
+      Optional. Email for AWS Cost Anomaly Detection (free, ML-based) daily alerts. Leave empty if this account
+      already has an AWS-services anomaly monitor; add your email to that monitor in the console instead.
+
 Conditions:
   IsHubAccount: !Equals [!Ref HubAccountId, !Ref "AWS::AccountId"]
+  ActionsOn: !Equals [!Ref EnableActions, "true"]
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
 
 Rules:
   MustBeUsEast1:
@@ -96,6 +116,45 @@ Resources:
         RefreshCadence:
           Frequency: SYNCHRONOUS
 
+  # Detailed export (v4): tags, regions, resources and commitment columns for allocation, chargeback,
+  # commitments, Kubernetes, FOCUS and Cost Explorer views. Starts with the current month.
+  CurDetailExport:
+    Type: AWS::BCMDataExports::Export
+    DependsOn: CurBucketPolicy
+    Properties:
+      Export:
+        Name: finops-cur2-detail
+        Description: FinOps Hub - daily resource-level cost with tags and commitment columns
+        DataQuery:
+          QueryStatement: >-
+            SELECT line_item_usage_account_id, line_item_usage_account_name, line_item_product_code,
+            line_item_line_item_type, line_item_usage_type, line_item_operation, line_item_resource_id,
+            line_item_usage_start_date, line_item_usage_amount, line_item_unblended_cost,
+            pricing_public_on_demand_cost, pricing_term, product_region_code, product_instance_type,
+            reservation_effective_cost, reservation_unused_amortized_upfront_fee_for_billing_period,
+            reservation_unused_recurring_fee, reservation_amortized_upfront_fee_for_billing_period,
+            savings_plan_savings_plan_effective_cost, savings_plan_total_commitment_to_date,
+            savings_plan_used_commitment, resource_tags, cost_category
+            FROM COST_AND_USAGE_REPORT
+          TableConfigurations:
+            COST_AND_USAGE_REPORT:
+              TIME_GRANULARITY: DAILY
+              INCLUDE_RESOURCES: "TRUE"
+              INCLUDE_SPLIT_COST_ALLOCATION_DATA: "FALSE"
+              INCLUDE_MANUAL_DISCOUNT_COMPATIBILITY: "FALSE"
+        DestinationConfigurations:
+          S3Destination:
+            S3Bucket: !Ref CurBucket
+            S3Prefix: cur2
+            S3Region: us-east-1
+            S3OutputConfigurations:
+              Compression: PARQUET
+              Format: PARQUET
+              OutputType: CUSTOM
+              Overwrite: OVERWRITE_REPORT
+        RefreshCadence:
+          Frequency: SYNCHRONOUS
+
   # ---------- Athena ----------
   ResultsBucket:
     Type: AWS::S3::Bucket
@@ -153,6 +212,57 @@ Resources:
             - { Name: line_item_usage_start_date, Type: timestamp }
             - { Name: line_item_unblended_cost, Type: double }
 
+  CurDetailTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref CurDatabase
+      TableInput:
+        Name: cur2_detail
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+          projection.enabled: "true"
+          projection.billing_period.type: date
+          projection.billing_period.format: yyyy-MM
+          projection.billing_period.range: "2020-01,NOW"
+          projection.billing_period.interval: "1"
+          projection.billing_period.interval.unit: MONTHS
+          storage.location.template: !Sub "s3://${CurBucket}/cur2/finops-cur2-detail/data/BILLING_PERIOD=${!billing_period}/"
+        PartitionKeys:
+          - Name: billing_period
+            Type: string
+        StorageDescriptor:
+          Location: !Sub "s3://${CurBucket}/cur2/finops-cur2-detail/data/"
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+          Columns:
+            - { Name: line_item_usage_account_id, Type: string }
+            - { Name: line_item_usage_account_name, Type: string }
+            - { Name: line_item_product_code, Type: string }
+            - { Name: line_item_line_item_type, Type: string }
+            - { Name: line_item_usage_type, Type: string }
+            - { Name: line_item_operation, Type: string }
+            - { Name: line_item_resource_id, Type: string }
+            - { Name: line_item_usage_start_date, Type: timestamp }
+            - { Name: line_item_usage_amount, Type: double }
+            - { Name: line_item_unblended_cost, Type: double }
+            - { Name: pricing_public_on_demand_cost, Type: double }
+            - { Name: pricing_term, Type: string }
+            - { Name: product_region_code, Type: string }
+            - { Name: product_instance_type, Type: string }
+            - { Name: reservation_effective_cost, Type: double }
+            - { Name: reservation_unused_amortized_upfront_fee_for_billing_period, Type: double }
+            - { Name: reservation_unused_recurring_fee, Type: double }
+            - { Name: reservation_amortized_upfront_fee_for_billing_period, Type: double }
+            - { Name: savings_plan_savings_plan_effective_cost, Type: double }
+            - { Name: savings_plan_total_commitment_to_date, Type: double }
+            - { Name: savings_plan_used_commitment, Type: double }
+            - { Name: resource_tags, Type: "map<string,string>" }
+            - { Name: cost_category, Type: "map<string,string>" }
+
   WorkGroup:
     Type: AWS::Athena::WorkGroup
     Properties:
@@ -205,7 +315,7 @@ Resources:
                 Resource:
                   - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:catalog"
                   - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:database/finops_cur"
-                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:table/finops_cur/cur2"
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:table/finops_cur/*"
               - Effect: Allow
                 Action:
                   - s3:GetObject
@@ -225,6 +335,100 @@ Resources:
                 Resource:
                   - !GetAtt ResultsBucket.Arn
                   - !Sub "${ResultsBucket.Arn}/*"
+        - PolicyName: FinOpsReadOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: BudgetsAndRecommendations
+                Effect: Allow
+                Action:
+                  - budgets:ViewBudget
+                  - cost-optimization-hub:ListRecommendations
+                  - cost-optimization-hub:GetRecommendation
+                  - cost-optimization-hub:ListRecommendationSummaries
+                  - cost-optimization-hub:ListEnrollmentStatuses
+                  - cost-optimization-hub:GetPreferences
+                  - compute-optimizer:GetEC2InstanceRecommendations
+                  - compute-optimizer:GetEnrollmentStatus
+                  - compute-optimizer:GetRecommendationSummaries
+                  - cloudwatch:GetMetricData
+                Resource: "*"
+              - Sid: InventoryForWasteAndTags
+                Effect: Allow
+                Action:
+                  - ec2:DescribeRegions
+                  - ec2:DescribeVolumes
+                  - ec2:DescribeAddresses
+                  - ec2:DescribeSnapshots
+                  - ec2:DescribeImages
+                  - ec2:DescribeInstances
+                  - elasticloadbalancing:DescribeLoadBalancers
+                  - elasticloadbalancing:DescribeTargetGroups
+                  - elasticloadbalancing:DescribeTargetHealth
+                  - tag:GetResources
+                  - tag:GetTagKeys
+                Resource: "*"
+
+  # ---------- Opt-in actions (EnableActions = true) ----------
+  FinOpsActionsPolicy:
+    Type: AWS::IAM::Policy
+    Condition: ActionsOn
+    Properties:
+      PolicyName: FinOpsActions
+      Roles: [!Ref FinOpsAthenaRole]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: BackupBeforeDelete
+            Effect: Allow
+            Action: ec2:CreateSnapshot
+            Resource:
+              - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:volume/*"
+              - !Sub "arn:${AWS::Partition}:ec2:*::snapshot/*"
+          - Sid: TagTheBackup
+            Effect: Allow
+            Action: ec2:CreateTags
+            Resource: !Sub "arn:${AWS::Partition}:ec2:*::snapshot/*"
+            Condition:
+              StringEquals:
+                ec2:CreateAction: CreateSnapshot
+          - Sid: CleanUpWaste
+            Effect: Allow
+            Action:
+              - ec2:DeleteVolume
+              - ec2:DeleteSnapshot
+              - ec2:ReleaseAddress
+            Resource: "*"
+          - Sid: ScheduleNonProdOnly
+            Effect: Allow
+            Action:
+              - ec2:StopInstances
+              - ec2:StartInstances
+            Resource: !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
+            Condition:
+              StringEqualsIgnoreCase:
+                aws:ResourceTag/Environment: !Ref NonProdValues
+
+  # ---------- Free ML anomaly alerts (optional) ----------
+  AnomalyMonitor:
+    Type: AWS::CE::AnomalyMonitor
+    Condition: HasAlertEmail
+    Properties:
+      MonitorName: finops-hub-services
+      MonitorType: DIMENSIONAL
+      MonitorDimension: SERVICE
+
+  AnomalySubscription:
+    Type: AWS::CE::AnomalySubscription
+    Condition: HasAlertEmail
+    Properties:
+      SubscriptionName: finops-hub-daily
+      Frequency: DAILY
+      MonitorArnList: [!Ref AnomalyMonitor]
+      Subscribers:
+        - Type: EMAIL
+          Address: !Ref AlertEmail
+      ThresholdExpression: '{"Dimensions": {"Key": "ANOMALY_TOTAL_IMPACT_ABSOLUTE", "MatchOptions": ["GREATER_THAN_OR_EQUAL"], "Values": ["25"]}}'
 
   # ---------- Role for the Amplify environment (hub account only) ----------
   FinOpsHubComputeRole:
@@ -260,3 +464,7 @@ Outputs:
     Value: !Ref CurBucket
   AthenaTable:
     Value: finops_cur.cur2
+  AthenaDetailTable:
+    Value: finops_cur.cur2_detail
+  ActionsEnabled:
+    Value: !Ref EnableActions
