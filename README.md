@@ -4,7 +4,13 @@ A low-cost FinOps dashboard for your AWS accounts, deployed on the new AWS Ampli
 
 - **App**: one Next.js page, server-rendered on Amplify. No database, no backend to manage.
 - **Cost data**: your AWS bill (CUR 2.0 export in S3), read with Amazon Athena, cached for 60 minutes.
-- **Shows**: month-to-date and last-month spend per account, budget vs actual, 6-month trend, top services.
+- **Shows**:
+  - KPI cards: month to date, month-end forecast, last month, budget use, accounts over or at risk, credits
+  - Daily spend for 60 days with a 7-day average and automatic spike detection
+  - Monthly spend stacked by top services (6 months)
+  - Top services with change vs last month, and spend by charge type (usage, commitments, tax, credits)
+  - Accounts table with forecast, change, budget bar, status (On track / At risk / Over budget) and sparkline
+  - Account drill-down by service, CSV download, and a demo mode (`/?demo=1`)
 - **Settings**: names, owners and budgets in `finops.config.json` (edit it on GitHub; Amplify redeploys).
 - **Access**: public by default. Set `FINOPS_DASHBOARD_PASSWORD` to require a password.
 
@@ -15,6 +21,13 @@ github.com/new → name `finops-hub` → Private or Public → Create repository
 drag in everything inside the unzipped folder → **Commit changes**.
 
 ### 2. Turn on the bill export (AWS console, region us-east-1)
+Fastest: open CloudShell, choose **Actions → Upload file**, upload `infra/finops-billing-source.yaml`, then run:
+```bash
+aws cloudformation deploy --region us-east-1 --template-file finops-billing-source.yaml \
+  --stack-name finops-billing-source --capabilities CAPABILITY_NAMED_IAM \
+  --parameter-overrides HubAccountId=$(aws sts get-caller-identity --query Account --output text)
+```
+Or in the console:
 CloudFormation → Create stack → With new resources → Upload a template file → `infra/finops-billing-source.yaml`
 → stack name `finops-billing-source`, **HubAccountId** = this account's 12-digit ID → Next → Next →
 tick the IAM acknowledgement → Submit → wait for CREATE_COMPLETE.
@@ -60,3 +73,15 @@ that hosts Amplify, then list them in `finops.config.json`:
   { "accountId": "222222222222", "name": "Second organization" }
 ]
 ```
+
+## GitHub integration
+
+| What | How it works | Setup |
+| --- | --- | --- |
+| Auto-deploy | Amplify's Git connection deploys every push to `main` to production | Check once: `aws amplifygen3 env get --app finops-hub --env production --output json` shows `PUSH` under `DeploymentTriggerEvents`; if not: `aws amplifygen3 env edit --app finops-hub --env production --deploy-on-push enable` |
+| Build check | `.github/workflows/build-check.yml` runs type check + the Amplify build on every PR | Nothing: runs automatically |
+| Daily report | `.github/workflows/finops-daily-report.yml` posts spend, forecast, accounts, top services and spikes to the issue "FinOps daily cost report" every day at 05:17 UTC | Optional repo variable `FINOPS_URL`; secret `FINOPS_DASHBOARD_PASSWORD` if you set one |
+| Budget alerts | Same workflow opens "Budget alert: <account>" issues for accounts over budget or at risk, @mentions owners, closes them when back on track, and fails the run when over budget | Set `monthlyBudget` and `github` handles per account in `finops.config.json`; repo variable `FINOPS_FAIL_ON_OVER_BUDGET=false` to keep runs green |
+| PR cost estimates | Infracost comments the cost change of Terraform changes on pull requests | Install the Infracost GitHub App on your Terraform repos (this repo uses CloudFormation, which Infracost's GitHub Action page does not list) |
+
+`/api/summary` returns the dashboard's numbers as JSON for any other automation.
