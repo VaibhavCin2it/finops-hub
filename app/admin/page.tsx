@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { accountRegistry } from "@/lib/registry";
+import { accountHealth, type AccountHealth } from "@/lib/health";
 import { Cmd, RegisterForm } from "../components/admin-tools";
 import { Connection } from "../components/connection";
 import { Header, Tile, Card, Notice, href, type PageProps } from "../components/ui";
@@ -22,6 +23,11 @@ export default async function Admin({ searchParams }: PageProps) {
   if (!withOwnRole.includes(hub) && hub !== mgmt && /^\d{12}$/.test(hub)) withOwnRole.push(hub);
   const missingRole = reg.rows.filter((r) => r.role.state !== "ok");
   const focus = sp.account ? reg.rows.find((r) => r.id === sp.account) : undefined;
+  const reachable = demo ? [] : reg.rows.filter((r) => r.role.state === "ok");
+  const health: (AccountHealth & { name: string })[] = await Promise.all(
+    reachable.map(async (r) => ({ ...(await accountHealth(r.id, sp.refresh === "1")), name: r.name })),
+  );
+  const outdated = health.filter((h) => h.outdated);
 
   const billingCmd = (acct: string) => [
     `# CloudShell in account ${acct}, region us-east-1, as an administrator`,
@@ -81,6 +87,41 @@ export default async function Admin({ searchParams }: PageProps) {
           <Tile label="Accounts listed from AWS" value={reg.org.accounts.length || "-"} sub={reg.org.listError ?? (reg.org.accounts.length ? "Names and emails come from AWS Organizations" : "")} />
           <Tile label="Accounts without scan role" value={missingRole.length} tone={missingRole.length ? "warn" : "good"} sub={missingRole.length ? "Step 3" : "All connected"} />
         </div>
+
+        {outdated.map((h) => (
+          <Notice key={h.accountId} tone="bad" title={`${h.name} (${h.accountId}) has an out-of-date FinOps stack: data is missing`}>
+            The role exists but lacks today&apos;s read permissions (budgets, inventory, recommendations{h.accountId === hub ? ", organization" : ""}). Sign in to account {h.accountId}, open CloudShell (us-east-1) and run:
+            <Cmd text={accountCmd(h.accountId, h.name)} />
+          </Notice>
+        ))}
+
+        {health.length > 0 && (
+          <Card title="Permissions check" hint="Live test of every data source for each connected account (refreshed every 15 minutes, or press ↻ Refresh).">
+            <div className="tablewrap"><table>
+              <thead><tr><th>Account</th>{health[0].items.filter((i) => i.key !== "org").map((i) => <th key={i.key}>{i.label}</th>)}</tr></thead>
+              <tbody>
+                {health.map((h) => (
+                  <tr key={h.accountId}>
+                    <td><b>{h.name}</b><div className="muted small mono">{h.accountId}</div></td>
+                    {h.items.filter((i) => i.key !== "org").map((i) => (
+                      <td key={i.key} title={[i.detail, i.fix].filter(Boolean).join("\n")}>
+                        <span className={`pill ${i.state === "ok" ? "good" : i.state === "warn" ? "warn" : "bad"}`}>{i.state === "ok" ? "✓ OK" : i.state === "warn" ? "! Off" : "✗ Denied"}</span>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+            {(() => {
+              const issues = health.flatMap((h) => h.items.filter((i) => i.state !== "ok").map((i) => ({ ...i, acct: `${h.name} (${h.accountId})` })));
+              return issues.length ? (
+                <details className="small" open={issues.some((i) => i.state === "fail")}><summary>{issues.length} item{issues.length > 1 ? "s" : ""} to fix</summary>
+                  <ul>{issues.map((i, n) => <li key={n}><b>{i.acct} · {i.label}:</b> <span className="muted">{i.detail}</span>{i.fix && <div>Fix: <code>{i.fix}</code></div>}</li>)}</ul>
+                </details>
+              ) : <p className="small">Every data source works in every connected account.</p>;
+            })()}
+          </Card>
+        )}
 
         <Card title="Connect every account" hint={`Each step is one paste into AWS CloudShell; the app detects the result by itself, no config edit needed.`}>
           <Notice tone="warn" title={`HubAccountId is always ${hub}`}>

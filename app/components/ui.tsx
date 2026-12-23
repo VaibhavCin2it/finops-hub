@@ -95,6 +95,18 @@ export function Errors({ errors }: { errors: { account?: string; region?: string
         ))}
       </ul>
       {errors.length > shown.length && <div className="small muted">…and {errors.length - shown.length} more.</div>}
+      {(() => {
+        const ids = [...new Set(errors.filter((e) => /no identity-based policy allows|UnauthorizedOperation|is not authorized to perform/i.test(e.error) && !/explicit deny/i.test(e.error))
+          .map((e) => [e.account, e.accountId, e.error.match(/arn:aws:sts::(\d{12}):/)?.[1]].find((x) => x && /^\d{12}$/.test(x)))
+          .filter(Boolean) as string[])];
+        return ids.length ? (
+          <div className="small" style={{ marginTop: 6 }}>
+            <b>Fix:</b> the FinOps stack in {ids.join(", ")} is from an older template. In that account&apos;s CloudShell (us-east-1) run{" "}
+            <code>curl -sO https://raw.githubusercontent.com/VaibhavCin2it/finops-hub/main/infra/onboard-account.sh && bash onboard-account.sh {ids[0]}</code>
+            {" "}(see <a href="/admin">Admin</a> for every account).
+          </div>
+        ) : null;
+      })()}
     </Notice>
   );
 }

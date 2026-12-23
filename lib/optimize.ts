@@ -15,6 +15,9 @@ import { billedRegions } from "./detail";
 import * as demo from "./demo-optimize";
 
 const TTL = () => config.cacheMinutes * 60_000;
+/** Used only when no account may call ec2:DescribeRegions. */
+const FALLBACK_REGIONS = ["af-south-1", "ap-south-1", "ap-southeast-1", "eu-central-1", "eu-west-1", "eu-west-2", "us-east-1", "us-east-2", "us-west-2"];
+
 export type ScanError = { account: string; region: string; what: string; error: string };
 
 /** Regions to scan: config.scanRegions, else regions in the bill, else every enabled region. */
@@ -22,9 +25,17 @@ export function regionsToScan(): Promise<string[]> {
   return memo("regions", TTL(), async () => {
     const billed = await billedRegions();
     if (billed.length) return billed;
-    const ec2 = await clientFor(EC2Client, await hubAccount(), "us-east-1");
-    const r = await ec2.send(new DescribeRegionsCommand({}));
-    return (r.Regions ?? []).map((x) => x.RegionName!).filter(Boolean).sort();
+    // Ask any account whose role allows it (the hub first); fall back to the common regions.
+    const candidates = [...new Set([await hubAccount().catch(() => ""), ...(await scanAccounts().catch(() => [] as string[]))])].filter(Boolean);
+    for (const acct of candidates) {
+      try {
+        const ec2 = await clientFor(EC2Client, acct, "us-east-1");
+        const r = await ec2.send(new DescribeRegionsCommand({}));
+        const list = (r.Regions ?? []).map((x) => x.RegionName!).filter(Boolean).sort();
+        if (list.length) return list;
+      } catch { /* try the next account */ }
+    }
+    return FALLBACK_REGIONS;
   });
 }
 

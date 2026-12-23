@@ -287,6 +287,6 @@
     "openAnomalies": 0
   },
   "actions": {
-    "enabled": false
+    "enabled": true
   }
 }

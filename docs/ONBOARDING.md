@@ -45,6 +45,39 @@ not connected yet.
 You can run it again at any time. A second run updates the stack in place, so it also repairs an account that was set
 up with the wrong `HubAccountId`.
 
+### Check that everything works
+
+The Admin page has a **Permissions check** table. For each connected account it tests, live:
+- the hub's access to the account
+- both bill-export tables
+- the EC2 inventory scan
+- AWS Budgets
+- Cost Optimization Hub
+- Compute Optimizer
+
+Next to each failure it shows the fix. A red banner names any account whose stack is from an older template. Run the
+script in that account and the banner goes away.
+
+The script also switches on **Cost Optimization Hub** and **Compute Optimizer** in the account. Both are free, and the
+app needs them to show rightsizing and Savings Plan recommendations. In an organization, AWS may only let the
+management account turn them on; the script says so if that happens.
+
+### Turning on actions (gp2→gp3, stop idle resources, add missing tags, create budgets)
+
+Actions need three switches. The app shows which one is missing.
+
+1. **Repository setting:** `actions.enabled` in `finops.config.json`. It is already `true`.
+2. **App password:** in the Amplify console, go to the app, then **Hosting → Environment variables**. Add
+   `FINOPS_ACTIONS_PASSWORD`, a secret of at least 12 characters that only operators know, then redeploy.
+3. **Each account where actions should run:** run the script with `--actions`:
+
+   ```bash
+   bash onboard-account.sh <ACCOUNT_ID> --actions
+   ```
+
+Every action still runs a dry run first. It then asks for the password and a typed confirmation word, and it is
+written to the activity log.
+
 ## Option B: all accounts at once (management account only)
 
 Use this only if you can sign in to the organization's **management account**. To find out which account that is, run
@@ -72,6 +105,7 @@ From any other account these commands fail with errors like these:
 | `FinOpsAthenaRole already exists` | Both stacks deployed in one account | Run the script, which offers to replace the scan-only stack |
 | `You must be the management account…` | StackSet command run in a member account | Use Option A, or run it in the management account |
 | `ROLLBACK_COMPLETE` | A first attempt failed | Run the script, which clears it and retries |
+| Pages say "no identity-based policy allows …" | The account's stack is from an older template | Run the script in that account; the error box names it |
 | Organization tile "Not detected" | An organization policy (SCP) blocks the lookup | Nothing breaks. Optionally, set `organization.managementAccountId` in `finops.config.json` |
 
 ## Removing an account
