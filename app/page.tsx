@@ -25,16 +25,20 @@ export default async function Overview({ searchParams }: PageProps) {
   const anomalies = detectAnomalies(data.dailySvc, (id) => accountName(data, id));
   const open = anomalies.filter((x) => x.open);
 
-  const days = lastDays(90);
+  // Start the chart at the first day with data (a new bill export has only the current month).
+  const firstDay = data.dailySvc.reduce((m, r) => (r.day < m ? r.day : m), "9999");
+  const all90 = lastDays(90);
+  const days = all90.filter((d) => d >= firstDay).length >= 14 ? all90.filter((d) => d >= firstDay) : all90.slice(-14);
   const svcRows = data.dailySvc.map((r) => ({ period: r.day, key: r.service, cost: r.cost }));
   const { series } = toSeries(svcRows, days, 6);
-  const last30 = data.daily.filter((d) => d.day >= days[60]).reduce((t, d) => t + d.cost, 0);
-  const prev30 = data.daily.filter((d) => d.day >= days[30] && d.day < days[60]).reduce((t, d) => t + d.cost, 0);
+  const last30 = data.daily.filter((d) => d.day >= all90[60]).reduce((t, d) => t + d.cost, 0);
+  const prev30 = data.daily.filter((d) => d.day >= all90[30] && d.day < all90[60]).reduce((t, d) => t + d.cost, 0);
 
   const savings = (recs?.recs ?? []).reduce((t, r) => t + Math.max(0, r.savings), 0);
   const wasteMonthly = (waste?.items ?? []).reduce((t, w) => t + w.monthly, 0);
   const overBudgets = (budgets?.budgets ?? []).filter((b) => (b.forecast ?? b.actual) > b.limit);
   const failed = data.sources.filter((s) => !s.ok);
+  const scansNeedSetup = !!recs && !!waste && !recs.recs.length && !waste.items.length && (recs.errors.length > 0 || !recs.enrolled) && waste.errors.length > 0;
 
   type Item = { tone: Tone; tag: string; text: string; link: string; value?: number };
   const attention: Item[] = [
@@ -59,13 +63,15 @@ export default async function Overview({ searchParams }: PageProps) {
           <Tile hero label="Month to date" value={usd(a.totals.mtd)} sub={`Day ${a.elapsed} of ${a.daysInMonth} · ${a.thisMonth}`} />
           <Tile label="Forecast month end" value={usd(a.totals.forecast)} sub={<span className={changeClass(a.totals.mom)}>{signedPct(a.totals.mom)} vs last month</span>} />
           <Tile label="30-day run rate" value={usd(last30)} sub={<span className={changeClass(prev30 ? last30 / prev30 - 1 : null)}>{prev30 ? `${signedPct(last30 / prev30 - 1)} vs prior 30 days` : "Prior 30 days not available"}</span>} />
-          <Tile label="Last month" value={usd(a.totals.last)} sub={a.lastMonth} />
-          <Tile label="Savings available" value={recs || waste ? usd(savings + wasteMonthly) : "…"} tone={savings + wasteMonthly > 0 ? "good" : undefined}
-            sub={recs || waste ? `${usd(savings)} recommendations + ${usd(wasteMonthly)} waste / month` : "Scanning; refresh in a minute"} />
+          <Tile label="Last month" value={usd(a.totals.last)} sub={a.totals.last ? a.lastMonth : `${a.lastMonth} · not in the bill export`} />
+          {scansNeedSetup
+            ? <Tile label="Savings available" value="Setup needed" sub={<Link href="/recommendations">Update the AWS stack (v4) and enable Cost Optimization Hub</Link>} />
+            : <Tile label="Savings available" value={recs || waste ? usd(savings + wasteMonthly) : "…"} tone={savings + wasteMonthly > 0 ? "good" : undefined}
+                sub={recs || waste ? `${usd(savings)} recommendations + ${usd(wasteMonthly)} waste / month` : "Scanning; refresh in a minute"} />}
           <Tile label="Open anomalies" value={open.length} tone={open.length ? "bad" : "good"} sub="Last 7 days, by service" />
         </div>
 
-        <Card title="Daily spend by service, last 90 days" hint="Hover a day for every service. Tax and credits excluded.">
+        <Card title={`Daily spend by service, last ${days.length} days`} hint="Hover a day for every service. Tax and credits excluded.">
             <StackedBars labels={days} series={series} height={230} showTotals={false} />
         </Card>
         <div className="grid2e">
