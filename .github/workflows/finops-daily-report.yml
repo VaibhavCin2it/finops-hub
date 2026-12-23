@@ -26,6 +26,9 @@ jobs:
           FINOPS_URL: ${{ vars.FINOPS_URL }} # optional, defaults to https://finops-hub.amplify.app
           FINOPS_PASSWORD: ${{ secrets.FINOPS_DASHBOARD_PASSWORD }} # only if you set a dashboard password
           FAIL_ON_OVER_BUDGET: ${{ vars.FINOPS_FAIL_ON_OVER_BUDGET }} # set to "false" to keep runs green
+          SLACK_WEBHOOK_URL: ${{ secrets.FINOPS_SLACK_WEBHOOK_URL }} # optional
+          TEAMS_WEBHOOK_URL: ${{ secrets.FINOPS_TEAMS_WEBHOOK_URL }} # optional
+          GENERIC_WEBHOOK_URL: ${{ secrets.FINOPS_WEBHOOK_URL }} # optional (ServiceNow, Jira, PagerDuty...)
         with:
           script: |
             const report = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/finops-report.js`);
