@@ -1,0 +1,61 @@
+name: Monthly chargeback
+
+# On the 3rd of each month (after AWS finalises the bill), saves last month's chargeback journal (CSV)
+# and FinOps pack (Excel) as workflow artifacts and opens an issue for finance with the link.
+on:
+  schedule:
+    - cron: "23 6 3 * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  chargeback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download journal and pack
+        env:
+          FINOPS_URL: ${{ vars.FINOPS_URL || 'https://finops-hub.amplify.app' }}
+          DASHBOARD_PASSWORD: ${{ secrets.FINOPS_DASHBOARD_PASSWORD }}
+        run: |
+          set -euo pipefail
+          MONTH=$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%m)
+          echo "MONTH=$MONTH" >> "$GITHUB_ENV"
+          AUTH=()
+          if [ -n "$DASHBOARD_PASSWORD" ]; then AUTH=(-u "github:$DASHBOARD_PASSWORD"); fi
+          mkdir -p out
+          curl -fsS "${AUTH[@]}" "$FINOPS_URL/api/chargeback?month=$MONTH&format=csv" -o "out/aws-chargeback-$MONTH.csv"
+          curl -fsS "${AUTH[@]}" "$FINOPS_URL/api/chargeback?month=$MONTH&format=xlsx" -o "out/aws-chargeback-$MONTH.xlsx"
+          curl -fsS --max-time 120 "${AUTH[@]}" "$FINOPS_URL/api/excel?month=$MONTH" -o "out/finops-pack-$MONTH.xlsx"
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chargeback-${{ env.MONTH }}
+          path: out/
+          retention-days: 90
+
+      - name: Open an issue for finance
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const month = process.env.MONTH;
+            const url = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            await github.rest.issues.create({
+              ...context.repo,
+              title: `AWS chargeback journal ${month}`,
+              labels: ["finops-chargeback"],
+              body: [
+                `The chargeback journal and FinOps pack for **${month}** are ready.`,
+                "",
+                `Download them from the **Artifacts** section of [this workflow run](${url}) (kept for 90 days):`,
+                `- \`aws-chargeback-${month}.csv\`: ERP journal lines (company code, GL account, cost centre, debit, credit)`,
+                `- \`aws-chargeback-${month}.xlsx\`: the same journal in Excel`,
+                `- \`finops-pack-${month}.xlsx\`: the monthly FinOps pack`,
+                "",
+                "Close this issue once the journal is posted.",
+              ].join("\n"),
+            });
