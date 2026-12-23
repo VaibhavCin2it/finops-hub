@@ -1,7 +1,7 @@
 import raw from "../finops.config.json";
 
 export type BillingSource = { accountId: string; name?: string };
-export type AccountSettings = { name?: string; owner?: string; monthlyBudget?: number; hidden?: boolean };
+export type AccountSettings = { name?: string; owner?: string; monthlyBudget?: number; hidden?: boolean; github?: string[] };
 
 type Config = {
   billingSources: BillingSource[];
@@ -9,6 +9,7 @@ type Config = {
   monthsToShow: number;
   cacheMinutes: number;
   accounts: Record<string, AccountSettings>;
+  dashboardUrl: string;
 };
 
 // Everything you can change lives in finops.config.json. Edit it on GitHub and Amplify redeploys.
@@ -17,5 +18,11 @@ export const config: Config = {
   athenaRegion: raw.athenaRegion ?? "us-east-1",
   monthsToShow: raw.monthsToShow ?? 6,
   cacheMinutes: raw.cacheMinutes ?? 60,
-  accounts: (raw.accounts ?? {}) as Record<string, AccountSettings>,
+  accounts: Object.fromEntries(
+    Object.entries((raw.accounts ?? {}) as unknown as Record<string, Omit<AccountSettings, "monthlyBudget"> & { monthlyBudget?: number | null }>).map(([id, a]) => [
+      id,
+      { ...a, monthlyBudget: a.monthlyBudget ?? undefined, owner: a.owner || undefined },
+    ])
+  ),
+  dashboardUrl: (raw as { dashboardUrl?: string }).dashboardUrl ?? "",
 };
