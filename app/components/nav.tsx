@@ -4,7 +4,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 
 const GROUPS: { title: string; items: [string, string, string][] }[] = [
   { title: "Inform", items: [
-    ["/", "Overview", "◎"], ["/explorer", "Cost Explorer", "⌕"], ["/allocation", "Allocation", "◔"], ["/chargeback", "Chargeback", "⇄"],
+    ["/", "Overview", "◎"], ["/accounts", "AWS accounts", "▣"], ["/explorer", "Cost Explorer", "⌕"], ["/allocation", "Allocation", "◔"], ["/chargeback", "Chargeback", "⇄"],
     ["/budgets", "Budgets", "▤"], ["/anomalies", "Anomalies", "⚡"], ["/kubernetes", "Kubernetes", "⎈"],
   ] },
   { title: "Optimize", items: [
@@ -13,6 +13,7 @@ const GROUPS: { title: string; items: [string, string, string][] }[] = [
   { title: "Operate", items: [
     ["/tags", "Tag governance", "#"], ["/kpis", "KPI scorecard", "▦"], ["/unit-economics", "Unit economics", "÷"], ["/focus", "FOCUS data", "≡"], ["/reports", "Reports & alerts", "⇩"],
   ] },
+  { title: "Admin", items: [["/admin", "Accounts & onboarding", "⚙"]] },
 ];
 
 export function Nav() {

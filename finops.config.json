@@ -5,12 +5,83 @@
   "cacheMinutes": 60,
   "dashboardUrl": "https://finops-hub.amplify.app",
   "accounts": {
+    "120766981670": {
+      "name": "awsin2it_apn",
+      "owner": "",
+      "monthlyBudget": null,
+      "github": []
+    },
+    "872515285921": {
+      "name": "AWSmarketplace",
+      "owner": "",
+      "monthlyBudget": null,
+      "github": []
+    },
+    "438465151201": {
+      "name": "awsorgtesting",
+      "owner": "",
+      "monthlyBudget": null,
+      "github": []
+    },
+    "189824501719": {
+      "name": "BamboluCloudSupport",
+      "owner": "",
+      "monthlyBudget": null,
+      "github": []
+    },
+    "066284029864": {
+      "name": "Bambolunye",
+      "owner": "",
+      "monthlyBudget": null,
+      "github": []
+    },
+    "699475950186": {
+      "name": "CareimpactgroupCloudSupport",
+      "owner": "",
+      "monthlyBudget": null,
+      "github": []
+    },
+    "493512622122": {
+      "name": "EfiveNet",
+      "owner": "",
+      "monthlyBudget": null,
+      "github": []
+    },
+    "753450715407": {
+      "name": "Efivenetworx",
+      "owner": "",
+      "monthlyBudget": null,
+      "github": []
+    },
+    "897729111048": {
+      "name": "FDSA01850_001_In2IT",
+      "owner": "",
+      "monthlyBudget": null,
+      "github": []
+    },
+    "950876750182": {
+      "name": "ImgroupSA",
+      "owner": "",
+      "monthlyBudget": null,
+      "github": []
+    },
+    "796973508741": {
+      "name": "Info@cats",
+      "owner": "",
+      "monthlyBudget": null,
+      "github": []
+    },
     "854669817054": {
       "name": "WCG",
       "owner": "",
       "monthlyBudget": null,
       "github": []
     }
+  },
+  "organization": {
+    "managementAccountId": "",
+    "scanAllAccounts": true,
+    "showEmails": "withPassword"
   },
   "scanAccounts": [],
   "scanRegions": [],

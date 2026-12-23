@@ -1,7 +1,8 @@
 import raw from "../finops.config.json";
 
 export type BillingSource = { accountId: string; name?: string };
-export type AccountSettings = { name?: string; owner?: string; monthlyBudget?: number; hidden?: boolean; github?: string[] };
+export type AccountSettings = { name?: string; owner?: string; email?: string; group?: string; monthlyBudget?: number; hidden?: boolean; github?: string[] };
+export type OrganizationSettings = { managementAccountId?: string; scanAllAccounts?: boolean; showEmails?: "always" | "withPassword" | "never" };
 export type SharedCost = { name: string; services?: string[]; accounts?: string[]; method: "even" | "proportional" | "fixed"; fixed?: Record<string, number> };
 export type CostCentre = { name?: string; glAccount?: string; companyCode?: string; owner?: string; monthlyBudget?: number };
 export type UnitMetric = { name: string; unit: string; accounts?: string[]; services?: string[]; volumes: Record<string, number> };
@@ -29,6 +30,11 @@ export const config = {
   accounts: Object.fromEntries(
     Object.entries(get<Record<string, AccountSettings>>("accounts", {})).map(([id, a]) => [id, clean(a)])
   ) as Record<string, AccountSettings>,
+  /** AWS Organizations: the management account is found automatically; set managementAccountId only to override. */
+  organization: {
+    scanAllAccounts: true, showEmails: "withPassword",
+    ...clean(get<OrganizationSettings>("organization", {})),
+  } as Required<Pick<OrganizationSettings, "scanAllAccounts" | "showEmails">> & OrganizationSettings,
   /** Extra member accounts (with FinOpsAthenaRole) to scan for waste, tags and recommendations. */
   scanAccounts: get<string[]>("scanAccounts", []),
   /** Regions to scan. Empty = every region that appears in the bill. */

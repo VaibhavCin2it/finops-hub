@@ -122,7 +122,7 @@ export default async function Overview({ searchParams }: PageProps) {
             <tbody>
               {a.accounts.map((r) => (
                 <tr key={r.id}>
-                  <td><Link href={href("/explorer", demo, { account: r.id })}><b>{r.name}</b></Link><div className="muted small">{r.id}</div></td>
+                  <td><Link href={href("/accounts", demo, { id: r.id })}><b>{r.name}</b></Link><div className="muted small">{r.id}</div></td>
                   <td>{r.owner ?? "-"}</td>
                   <td className="num">{usd(r.mtd)}</td>
                   <td className="num">{usd(r.forecast)}</td>

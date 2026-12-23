@@ -35,15 +35,103 @@ export function hubAccount(): Promise<string> {
   });
 }
 
-/** Payer accounts that hold the bill export (config, or this account). */
-export async function billingSources(): Promise<{ accountId: string; name: string }[]> {
-  if (config.billingSources.length) return config.billingSources.map((s) => ({ accountId: s.accountId, name: s.name ?? s.accountId }));
-  return [{ accountId: await hubAccount(), name: "This account" }];
+export type RoleCheck = { ok: boolean; error?: string };
+
+/** Can the hub assume FinOpsAthenaRole in this account? (cached 30 minutes) */
+export function roleCheck(accountId: string, force = false): Promise<RoleCheck> {
+  return memo(`role-check:${accountId}`, 30 * 60_000, async () => {
+    try {
+      await credsFor(accountId);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: /AccessDenied|not authorized/i.test(errText(e)) ? "FinOpsAthenaRole not deployed (or does not trust this hub)" : errText(e) };
+    }
+  }, force);
 }
 
-/** Accounts to scan for resources: billing sources + scanAccounts. */
+/** Does this account hold the FinOps bill export (the billing stack's Glue table)? (cached 30 minutes) */
+export function hasBillExport(accountId: string, force = false): Promise<RoleCheck> {
+  return memo(`bill-export:${accountId}`, 30 * 60_000, async () => {
+    const role = await roleCheck(accountId, force);
+    if (!role.ok) return role;
+    try {
+      const { GlueClient, GetTableCommand } = await import("@aws-sdk/client-glue");
+      const glue = await clientFor(GlueClient, accountId, config.athenaRegion);
+      await glue.send(new GetTableCommand({ DatabaseName: "finops_cur", Name: "cur2" }));
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: /AccessDenied|not authorized|EntityNotFound/i.test(errText(e)) ? "No bill export in this account (member role only)" : errText(e) };
+    }
+  }, force);
+}
+
+/** Every account the hub knows about: billingSources, the hub, finops.config.json accounts and (when listed) the organization. */
+export async function knownAccounts(): Promise<string[]> {
+  const ids = new Set<string>(config.billingSources.map((s) => s.accountId));
+  try { ids.add(await hubAccount()); } catch { /* reported elsewhere */ }
+  for (const id of Object.keys(config.accounts)) ids.add(id);
+  try {
+    const { orgInfo } = await import("./org");
+    const org = await orgInfo();
+    if (org.managementAccountId) ids.add(org.managementAccountId);
+    for (const a of org.accounts) if (a.status === "ACTIVE") ids.add(a.id);
+  } catch { /* org not available */ }
+  return [...ids].filter((id) => /^\d{12}$/.test(id));
+}
+
+export type Source = { accountId: string; name: string; scope: "organization" | "account" };
+
+/**
+ * Accounts whose bill export the hub reads. Found automatically: any registered account where the billing stack
+ * is deployed. When the organization's management account has one with data, it covers every member account,
+ * so member-account exports inside the organization are skipped (no double counting).
+ */
+export function billingSources(force = false): Promise<Source[]> {
+  return memo("billing-sources", 30 * 60_000, async () => {
+    const ids = await knownAccounts();
+    const checks = await Promise.all(ids.map(async (id) => [id, await hasBillExport(id, force)] as const));
+    const found = checks.filter(([, c]) => c.ok).map(([id]) => id);
+    const { orgInfo } = await import("./org");
+    const org = await orgInfo().catch(() => ({ accounts: [] as { id: string }[], managementAccountId: undefined as string | undefined }));
+    const mgmt = org.managementAccountId;
+    const named = (id: string, scope: Source["scope"]): Source => ({
+      accountId: id, scope,
+      name: config.billingSources.find((s) => s.accountId === id)?.name ?? config.accounts[id]?.name ?? (scope === "organization" ? "Organization (management account)" : id),
+    });
+    if (mgmt && found.includes(mgmt) && (await mgmtHasData(mgmt))) {
+      const inOrg = new Set(org.accounts.map((a) => a.id));
+      let hub: string | undefined;
+      try { hub = await hubAccount(); } catch { /* ignore */ }
+      const others = found.filter((id) => id !== mgmt && !inOrg.has(id) && id !== hub);
+      return [named(mgmt, "organization"), ...others.map((id) => named(id, "account"))];
+    }
+    if (found.length) return found.map((id) => named(id, id === mgmt ? "organization" : "account"));
+    // Nothing detected yet: fall back to config or this account so the pages show the real error.
+    if (config.billingSources.length) return config.billingSources.map((s) => named(s.accountId, "account"));
+    return [{ accountId: await hubAccount(), name: "This account", scope: "account" }];
+  }, force);
+}
+
+/** The management account export only counts once it has delivered this month's data. */
+function mgmtHasData(mgmt: string): Promise<boolean> {
+  return memo(`mgmt-data:${mgmt}`, 60 * 60_000, async () => {
+    try {
+      const { query, SUMMARY_TABLE, monthBack } = await import("./athena");
+      const rows = await query(mgmt, `SELECT count(*) FROM ${SUMMARY_TABLE} WHERE billing_period = '${monthBack(0)}'`);
+      return Number(rows[0]?.[0] ?? 0) > 0;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** Accounts to scan for resources: bill sources + scanAccounts + (organization.scanAllAccounts) every registered account whose role works. */
 export async function scanAccounts(): Promise<string[]> {
   const ids = new Set((await billingSources()).map((s) => s.accountId));
-  for (const a of config.scanAccounts) ids.add(a);
+  const extra = new Set(config.scanAccounts);
+  if (config.organization.scanAllAccounts) for (const id of await knownAccounts()) extra.add(id);
+  const checks = await Promise.all([...extra].filter((id) => !ids.has(id)).map(async (id) => [id, await roleCheck(id)] as const));
+  for (const [id, c] of checks) if (c.ok) ids.add(id);
+  for (const a of config.scanAccounts) ids.add(a); // listed explicitly: keep, so errors show
   return [...ids];
 }

@@ -49,6 +49,18 @@ Then, once each:
 - **Billing → Cost allocation tags**: activate `CostCentre` (and your other mandatory tags, plus `eks:cluster-name` if you run EKS).
 - Allocation, chargeback, commitments, Kubernetes, FOCUS and region / tag views fill in within 24 hours (the detailed export starts with the current month; ask AWS Support to backfill earlier months if you need them).
 
+## Multiple AWS accounts (AWS accounts and Accounts & onboarding pages)
+
+All accounts are listed in `finops.config.json` under `accounts` (name, owner, budget). The app also finds them by itself:
+
+1. **Update the hub stack** (account 854669817054) with the latest `infra/finops-billing-source.yaml`. It adds `organizations:DescribeOrganization`, so the hub learns your organization and its management account.
+2. **Deploy the same stack in the management account** (us-east-1, `HubAccountId=854669817054`). Its bill export covers every member account, and the hub lists every account's name and owner email from AWS Organizations. Once it has data (within 24 hours), the hub uses it in place of member-account exports, so nothing is counted twice.
+3. **Deploy the scan role to all member accounts** with the StackSet command on the *Accounts & onboarding* page (`/admin`).
+
+No access to the management account? Run the billing stack (own costs) or `infra/finops-member-role.yaml` (scans only) in each account you administer. The hub detects bill exports and roles automatically every 30 minutes; no config edit is needed.
+
+Owner emails are partly hidden while the dashboard is public. Set `FINOPS_DASHBOARD_PASSWORD` in Amplify, or `organization.showEmails` (`always` / `withPassword` / `never`) in `finops.config.json`.
+
 ## Settings (`finops.config.json`, edit on GitHub; Amplify redeploys)
 | Key | What it does |
 | --- | --- |

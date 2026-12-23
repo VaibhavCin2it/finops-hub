@@ -10,7 +10,7 @@ export type MonthRow = { account: string; month: string; service: string; type: 
 export type DayRow = { account: string; day: string; cost: number };
 /** One row per account, service and day (last 95 days). */
 export type DaySvcRow = { account: string; day: string; service: string; cost: number };
-export type SourceStatus = { accountId: string; name: string; ok: boolean; error?: string; note?: string };
+export type SourceStatus = { accountId: string; name: string; ok: boolean; error?: string; note?: string; accounts?: string[] };
 export type CostData = {
   monthly: MonthRow[];
   daily: DayRow[];
@@ -87,13 +87,18 @@ export async function getCosts(opts: { force?: boolean; demo?: boolean } = {}): 
     return data;
   }
   const results = await Promise.allSettled(sources.map((s) => readSource(s.accountId, !!opts.force)));
+  // An account can appear in two exports (its own and the organization's): keep the first source that has it.
+  const ownerOf = new Map<string, number>();
+  results.forEach((r, i) => {
+    if (r.status === "fulfilled") for (const m of r.value.monthly) if (!ownerOf.has(m.account)) ownerOf.set(m.account, i);
+  });
   results.forEach((r, i) => {
     const s = sources[i];
     if (r.status === "fulfilled") {
-      data.monthly.push(...r.value.monthly);
-      data.dailySvc.push(...r.value.dailySvc);
+      data.monthly.push(...r.value.monthly.filter((m) => ownerOf.get(m.account) === i));
+      data.dailySvc.push(...r.value.dailySvc.filter((m) => (ownerOf.get(m.account) ?? i) === i));
       Object.assign(data.billNames, r.value.billNames);
-      data.sources.push({ accountId: s.accountId, name: s.name, ok: true, note: r.value.note });
+      data.sources.push({ accountId: s.accountId, name: s.name, ok: true, note: r.value.note, accounts: [...ownerOf].filter(([, j]) => j === i).map(([a]) => a) });
     } else {
       data.sources.push({ accountId: s.accountId, name: s.name, ok: false, error: errText(r.reason) });
     }

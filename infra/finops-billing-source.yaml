@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  FinOps Hub billing source (v4). Deploy ONCE per payer account (the AWS Organization management
+  FinOps Hub billing source (v4.1). Deploy ONCE per payer account (the AWS Organization management
   account, or each standalone account) in region us-east-1. Creates a CUR 2.0 data export to S3,
   an Athena table over it, a cost-capped Athena workgroup, and a read-only role for the hub.
   In the account that hosts the Amplify app it also creates FinOpsHubComputeRole, the role
@@ -367,6 +367,13 @@ Resources:
                   - elasticloadbalancing:DescribeTargetHealth
                   - tag:GetResources
                   - tag:GetTagKeys
+                Resource: "*"
+              - Sid: OrganizationAccounts
+                Effect: Allow
+                Action:
+                  - organizations:DescribeOrganization
+                  - organizations:ListAccounts
+                  - organizations:DescribeAccount
                 Resource: "*"
 
   # ---------- Opt-in actions (EnableActions = true) ----------
