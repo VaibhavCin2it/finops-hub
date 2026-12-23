@@ -41,7 +41,7 @@ export function orgInfo(force = false): Promise<OrgInfo> {
       info.describeError = /AWSOrganizationsNotInUse/.test(errText(e))
         ? "This account is not in an AWS Organization."
         : /AccessDenied|not authorized/i.test(errText(e))
-          ? "Update the CloudFormation stack in this account to the latest template (it adds organizations:DescribeOrganization)."
+          ? `AWS refused DescribeOrganization (${errText(e).slice(0, 160)}). If the hub stack is already updated, an organization policy (SCP) may block it: set organization.managementAccountId in finops.config.json instead.`
           : errText(e);
     }
     if (info.managementAccountId) {

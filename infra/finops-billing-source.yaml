@@ -10,7 +10,9 @@ Parameters:
   HubAccountId:
     Type: String
     AllowedPattern: "^\\d{12}$"
-    Description: 12-digit ID of the AWS account that hosts the FinOps Hub Amplify app (this account, if you use one account)
+    Description: >
+      ALWAYS the account that runs the FinOps Hub Amplify app (854669817054 for this install), in every account you
+      connect. Do not put the current account's ID here unless it is the hub.
 
   EnableActions:
     Type: String

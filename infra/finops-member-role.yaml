@@ -1,14 +1,15 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
   FinOps Hub member account role (v6). Deploy in each member account (any region; IAM is global) that you want
-  scanned for waste, tags, recommendations and non-prod scheduling. Then add the account ID to
+  scanned for waste, tags, recommendations and non-prod scheduling. Not needed (and fails with "FinOpsAthenaRole already
+  exists") in an account that already has the finops-billing-source stack, which includes the same role. Then add the account ID to
   "scanAccounts" in finops.config.json. Bill data still comes from the payer account's stack.
 
 Parameters:
   HubAccountId:
     Type: String
     AllowedPattern: "^\\d{12}$"
-    Description: 12-digit ID of the AWS account that hosts the FinOps Hub Amplify app
+    Description: ALWAYS the account that runs the FinOps Hub Amplify app (854669817054 for this install), not the current account
   EnableActions:
     Type: String
     AllowedValues: ["false", "true"]
