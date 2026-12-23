@@ -4,6 +4,12 @@
   "monthsToShow": 6,
   "cacheMinutes": 60,
   "accounts": {
-    "111111111111": { "name": "Example account (edit or delete this)", "owner": "Platform team", "monthlyBudget": 500 }
-  }
+    "854669817054": {
+      "name": "WCG",
+      "owner": "",
+      "monthlyBudget": null,
+      "github": []
+    }
+  },
+  "dashboardUrl": "https://finops-hub.amplify.app"
 }
