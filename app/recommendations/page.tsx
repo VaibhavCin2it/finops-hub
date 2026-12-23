@@ -33,6 +33,11 @@ export default async function Recommendations({ searchParams }: PageProps) {
             Billing and Cost Management console → Cost Optimization Hub → <b>Enable</b> (include member accounts if this is the management account). Also opt in to Compute Optimizer. Recommendations appear within 24 hours.
           </Notice>
         )}
+        {!!co.notOptedIn?.length && (
+          <Notice tone="warn" title={`Compute Optimizer is off in ${co.notOptedIn.length} account${co.notOptedIn.length > 1 ? "s" : ""}: ${co.notOptedIn.map((a) => accountName(costs, a)).join(", ")}`}>
+            It is free. In each account&apos;s CloudShell run <code>aws compute-optimizer update-enrollment-status --status Active --region us-east-1</code> (or rerun the onboarding script). EC2 rightsizing findings appear within about 12 hours.
+          </Notice>
+        )}
         <Errors errors={[...coh.errors, ...co.errors].filter((e) => coh.enrolled || !/Optimization Hub/.test(e.what))} />
         <div className="tiles">
           <Tile hero label="Estimated savings / month" value={usd(total)} sub={`${coh.recs.length} recommendations`} />

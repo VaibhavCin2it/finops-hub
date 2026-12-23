@@ -34,8 +34,9 @@ export default async function Budgets({ searchParams }: PageProps) {
     { key: "Forecast", values: fc },
     { key: "80% high", values: labels.map((_, i) => (i + 1 < f.elapsed ? null : f.mtd + (f.high - f.mtd) * ((i + 1 - f.elapsed) / Math.max(1, f.daysLeft)))) },
   ];
-  const awsTop = aws.budgets.reduce<number | null>((m, b) => (b.period === "MONTHLY" && (m == null || b.limit > m) ? b.limit : m), null);
-  const budgetLine = totalBudget || awsTop;
+  // An AWS budget covers one account (or a filter), so it is not a limit for total spend: only draw
+  // the line from the account budgets, which together cover the whole bill.
+  const budgetLine = totalBudget || null;
 
   return (
     <>
@@ -51,7 +52,7 @@ export default async function Budgets({ searchParams }: PageProps) {
           <Tile label="Budgets at risk" value={a.overCount + a.riskCount + aws.budgets.filter((b) => (b.forecast ?? b.actual) > b.limit).length} tone={a.overCount ? "bad" : "good"} sub="Accounts + AWS Budgets" />
         </div>
 
-        <Card title={`Burn-up for ${f.month}`} hint={budgetLine ? `Dashed line: budget ${usd(budgetLine)}.` : "Add budgets to see the limit line."}>
+        <Card title={`Burn-up for ${f.month}`} hint={budgetLine ? `Dashed line: total of account budgets ${usd(budgetLine)}.` : "No limit line: set monthlyBudget per account in finops.config.json, or create budgets from the Action Center."}>
           <LineChart labels={labels} series={series} height={240} target={budgetLine ? { value: budgetLine, label: `Budget ${usd(budgetLine)}` } : undefined} />
         </Card>
 

@@ -243,7 +243,7 @@ export type Rightsize = {
   recommended: string; savings: number; cpuMax: number | null; reasons: string[];
 };
 
-export function ec2Rightsizing(opts: { demo?: boolean; force?: boolean } = {}): Promise<{ items: Rightsize[]; errors: ScanError[] }> {
+export function ec2Rightsizing(opts: { demo?: boolean; force?: boolean } = {}): Promise<{ items: Rightsize[]; errors: ScanError[]; notOptedIn?: string[] }> {
   if (opts.demo) return Promise.resolve(demo.rightsizing());
   return memo("co-ec2", TTL(), async () => {
     const errors: ScanError[] = [];
@@ -267,9 +267,12 @@ export function ec2Rightsizing(opts: { demo?: boolean; force?: boolean } = {}): 
       } while (token);
       return out;
     }, errors);
-    // "Not enrolled" errors repeat per region; keep one.
-    const uniq = errors.filter((e, i) => errors.findIndex((x) => x.account === e.account && x.error === e.error) === i);
-    return { items: items.sort((a, b) => b.savings - a.savings), errors: uniq };
+    // "Not opted in" is a setup state, not a failure: report those accounts once, separately.
+    const optIn = (e: ScanError) => /OptInRequired|not registered for recommendation/i.test(e.error);
+    const notOptedIn = [...new Set(errors.filter(optIn).map((e) => e.account))];
+    const rest = errors.filter((e) => !optIn(e));
+    const uniq = rest.filter((e, i) => rest.findIndex((x) => x.account === e.account && x.error === e.error) === i);
+    return { items: items.sort((a, b) => b.savings - a.savings), errors: uniq, notOptedIn };
   }, opts.force);
 }
 
